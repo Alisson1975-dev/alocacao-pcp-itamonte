@@ -1,1843 +1,1968 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore';
-
-// Definição manual de ícones SVG para garantir estabilidade e máxima velocidade
-const Icons = {
-  Plus: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>,
-  Search: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>,
-  Trash: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>,
-  Edit: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>,
-  Check: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>,
-  Pending: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>,
-  Alert: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>,
-  Import: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>,
-  Layers: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>,
-  Copy: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>,
-  Save: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>,
-  Undo: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>,
-  TrendingUp: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>,
-  Settings: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>,
-  X: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>,
-  Pencil: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>,
-  ListOrdered: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="10" y1="6" x2="21" y2="6"></line><line x1="10" y1="12" x2="21" y2="12"></line><line x1="10" y1="18" x2="21" y2="18"></line><path d="M4 6h1v4"></path><path d="M4 10h2"></path><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path></svg>,
-  Refresh: () => <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>,
-  ClipboardList: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><line x1="8" y1="11" x2="8" y2="11"></line><line x1="8" y1="16" x2="8" y2="16"></line><line x1="12" y1="11" x2="16" y2="11"></line><line x1="12" y1="16" x2="16" y2="16"></line></svg>,
-  Lock: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>,
-  Unlock: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>,
-  Menu: () => <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>,
-  Shield: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>,
-  FileText: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>,
-  Printer: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>,
-  ChevronRight: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>,
-  Grid: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>,
-  Cpu: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="15" x2="23" y2="15"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="15" x2="4" y2="15"></line></svg>,
-  CloudCheck: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 2 16h.5"></path><polyline points="9 16 12 19 18 13"></polyline></svg>,
-  Loader2: ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
-};
-
-const firebaseConfig = {
-  apiKey: "AIzaSyDpU5eiP4szN0FKkVfd51wqISEuHuPq1zU",
-  authDomain: "pcp-alocacao-itamonte.firebaseapp.com",
-  projectId: "pcp-alocacao-itamonte",
-  storageBucket: "pcp-alocacao-itamonte.firebasestorage.app",
-  messagingSenderId: "376351536779",
-  appId: "1:376351536779:web:2c46c62d8b8a47f8c3468e"
-};
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = 'alocacao-mg1-pcp';
-
-// Função auxiliar para conversão de números em formato PT-BR
-const parsePtBrFloat = (val) => {
-  if (val === null || val === undefined || val === '') return 0;
-  if (typeof val === 'number') return val;
-  const str = String(val).trim();
-  if (str.includes(',')) {
-    return parseFloat(str.replace(/\./g, '').replace(',', '.')) || 0;
-  }
-  return parseFloat(str) || 0;
-};
-
-const App = () => {
-  const [user, setUser] = useState(null);
-  const [allocations, setAllocations] = useState([]);
-  const [lossValue, setLossValue] = useState(200);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isReadOnly, setIsReadOnly] = useState(false);
-  const [history, setHistory] = useState([]);
-  
-  // Estado para Menu Principal e Submenus
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isObsSubMenuOpen, setIsObsSubMenuOpen] = useState(false);
-  
-  // Estado para Páginas/Modais de Observações
-  const [isAlocacaoObsModalOpen, setIsAlocacaoObsModalOpen] = useState(false);
-  const [isMatrizCamadasObsModalOpen, setIsMatrizCamadasObsModalOpen] = useState(false);
-  const [isExtrusorasObsModalOpen, setIsExtrusorasObsModalOpen] = useState(false);
-
-  // Estado para Modal de Estoque de Segurança
-  const [isSafetyStockOpen, setIsSafetyStockOpen] = useState(false);
-  const [safetyStocks, setSafetyStocks] = useState([]);
-  const [editingSafetyId, setEditingSafetyId] = useState(null);
-  const [newSafetyItem, setNewSafetyItem] = useState({ 
-    cliente: '', 
-    item: '', 
-    quantidade: '', 
-    estoque: '', 
-    pendente: '', 
-    dataDisponibilidade: '', 
-    status: 'Em Estoque' 
-  });
-
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
-  const [deleteTargetId, setDeleteTargetId] = useState(null);
-  
-  const [editingId, setEditingId] = useState(null);
-  const [isQtyOnlyMode, setIsQtyOnlyMode] = useState(false);
-  const [copyFeedback, setCopyFeedback] = useState(null);
-  const [isImporting, setIsImporting] = useState(false);
-  
-  const fileInputRef = useRef(null);
-  const MAX_ROWS = 800;
-
-  const [formData, setFormData] = useState({
-    sequencia: '', maquina: '', item: '', itemFinal: '', descricao: '',
-    quantidade: '', ordemProducao: '', perdaCount: 0, status: 'Pendente'
-  });
-
-  // Autenticação Firebase e carregamento dos dados iniciais
-  useEffect(() => {
-    const initAuthAndLoad = async () => {
-      try {
-        let loggedUser;
-        try {
-          const result = await signInAnonymously(auth);
-          loggedUser = result.user;
-        } catch (e) {
-          console.error("Auth error:", e);
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ALOCAÇÃO MG1 - PCP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- SheetJS para leitura de arquivos Excel (.xlsx, .xls, .csv) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            blue: '#2563eb',
+                            dark: '#0f172a',
+                            yellow: '#eab308',
+                            green: '#059669',
+                            red: '#ef4444',
+                        }
+                    }
+                }
+            }
         }
-        setUser(loggedUser);
-
-        if (loggedUser) {
-          const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'appState', 'snapshot');
-          const docSnap = await getDoc(stateDocRef);
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            if (data.allocations !== undefined) setAllocations(data.allocations);
-            if (data.lossValue !== undefined) setLossValue(data.lossValue);
-            if (data.safetyStocks !== undefined) setSafetyStocks(data.safetyStocks);
-          }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
         }
-      } catch (err) {
-        console.error("Erro ao carregar dados iniciais do Firebase:", err);
-      }
-    };
-    initAuthAndLoad();
-    const unsubscribe = onAuthStateChanged(auth, setUser);
-    return () => unsubscribe();
-  }, []);
-
-  const pushToHistory = useCallback((currentAllocations) => {
-    setHistory(prev => {
-      const updated = [...prev, JSON.parse(JSON.stringify(currentAllocations))];
-      if (updated.length > 20) updated.shift();
-      return updated;
-    });
-  }, []);
-
-  const handleUndo = useCallback(() => {
-    if (isReadOnly) {
-      setCopyFeedback({ type: 'error', message: 'Desative o Modo Leitura para anular ações.' });
-      return;
-    }
-    if (history.length === 0) {
-      setCopyFeedback({ type: 'error', message: 'Nada para desfazer!' });
-      return;
-    }
-    const previousAllocations = history[history.length - 1];
-    setAllocations(previousAllocations);
-    setHistory(prev => prev.slice(0, -1));
-    setCopyFeedback({ type: 'success', message: 'Ação desfeita!' });
-  }, [history, isReadOnly]);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        const activeTag = document.activeElement?.tagName.toLowerCase();
-        if (activeTag !== 'input' && activeTag !== 'textarea') {
-          e.preventDefault();
-          handleUndo();
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
         }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleUndo]);
-
-  const stats = useMemo(() => {
-    const total = allocations.length;
-    const checked = allocations.filter(item => item.status === 'Conferido').length;
-    const percentage = total > 0 ? Math.round((checked / total) * 100) : 0;
-    return { total, checked, percentage };
-  }, [allocations]);
-
-  const filtered = useMemo(() => {
-    const term = searchTerm.toLowerCase();
-    return allocations.filter(item => 
-      String(item.maquina || '').toLowerCase().includes(term) || 
-      String(item.item || '').toLowerCase().includes(term) || 
-      String(item.ordemProducao || '').toLowerCase().includes(term)
-    );
-  }, [allocations, searchTerm]);
-
-  // Função para Salvar os dados no Firebase quando o utilizador clica em "Salvar"
-  const handleSaveToCloud = async () => {
-    if (!user) return;
-    setIsSaving(true);
-    try {
-      const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'appState', 'snapshot');
-      await setDoc(stateDocRef, {
-        allocations,
-        lossValue,
-        safetyStocks,
-        updatedAt: Date.now()
-      });
-      setCopyFeedback({ type: 'success', message: 'Sincronizado e salvo no Firebase!' });
-    } catch (err) {
-      console.error("Erro ao salvar:", err);
-      setCopyFeedback({ type: 'error', message: 'Erro ao salvar no Firebase.' });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
-    script.async = true;
-    document.body.appendChild(script);
-  }, []);
-
-  useEffect(() => {
-    if (copyFeedback) {
-      const timer = setTimeout(() => setCopyFeedback(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [copyFeedback]);
-
-  const formatQty = useCallback((val) => {
-    const num = parseFloat(val);
-    if (isNaN(num)) return "0,00";
-    return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
-  }, []);
-
-  const copyToClipboard = useCallback((text, msg) => {
-    const el = document.createElement("textarea");
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.left = '-9999px';
-    el.style.top = '0';
-    document.body.appendChild(el);
-    el.focus();
-    el.select();
-    try {
-      if (document.execCommand('copy')) setCopyFeedback({ type: 'success', message: msg });
-    } catch (err) {
-      setCopyFeedback({ type: 'error', message: 'Erro ao copiar.' });
-    }
-    document.body.removeChild(el);
-  }, []);
-
-  const handleCopyData = useCallback(() => {
-    const conferidos = allocations.filter(item => item.status === 'Conferido');
-    if (conferidos.length === 0) {
-      setCopyFeedback({ type: 'error', message: 'Nada conferido para copiar!' });
-      return;
-    }
-    const header = "MÁQUINA\tITEM\tITEM FINAL\tDESCRIÇÃO\tQUANTIDADE\tOP\n";
-    const rows = conferidos.map(item => {
-      const itemFinalDisplay = item.itensFinaisAgrupados && item.itensFinaisAgrupados.length > 0
-        ? item.itensFinaisAgrupados.join(' / ')
-        : (item.itemFinal || '');
-      return `${item.maquina || ''}\t${item.item || ''}\t${itemFinalDisplay}\t${item.descricao || ''}\t${formatQty(item.quantidade)}\t${item.ordemProducao || ''}`;
-    }).join('\n');
-    copyToClipboard(header + rows, 'Dados completos copiados!');
-  }, [allocations, formatQty, copyToClipboard]);
-
-  const handleSequenciar = () => {
-    if (isReadOnly) return;
-    if (allocations.length === 0) return;
-    pushToHistory(allocations);
-    let currentSeq = 1;
-    const sequencedData = allocations.map((item, index, arr) => {
-      if (index > 0) {
-        const itemAtual = String(item.item || '').trim().toUpperCase();
-        const itemAnterior = String(arr[index - 1].item || '').trim().toUpperCase();
-        if (itemAtual !== itemAnterior) currentSeq++;
-      }
-      return { ...item, sequencia: currentSeq };
-    });
-    setAllocations(sequencedData);
-    setCopyFeedback({ type: 'success', message: 'Sequenciamento concluído!' });
-  };
-
-  const handleJuncao = () => {
-    if (isReadOnly) return;
-    if (allocations.length === 0) return;
-    pushToHistory(allocations);
-    const grouped = {};
-    allocations.forEach((item) => {
-      const seq = item.sequencia || 'sem-seq';
-      const cleanItemFinal = String(item.itemFinal || '').trim();
-      if (!grouped[seq]) {
-        grouped[seq] = { ...item, quantidade: parseFloat(item.quantidade) || 0, itensFinaisAgrupados: cleanItemFinal ? [cleanItemFinal] : [] };
-      } else {
-        grouped[seq].quantidade += (parseFloat(item.quantidade) || 0);
-        if (cleanItemFinal && !grouped[seq].itensFinaisAgrupados.includes(cleanItemFinal)) {
-          grouped[seq].itensFinaisAgrupados.push(cleanItemFinal);
-        }
-      }
-    });
-    setAllocations(Object.values(grouped));
-    setCopyFeedback({ type: 'success', message: 'Junção local concluída!' });
-  };
-
-  const handleClearAll = async () => {
-    if (isReadOnly) return;
-    pushToHistory(allocations);
-    setAllocations([]);
-    setSafetyStocks([]);
-    if (user) {
-      const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'appState', 'snapshot');
-      await deleteDoc(stateDocRef);
-    }
-    setIsClearModalOpen(false);
-    setCopyFeedback({ type: 'success', message: 'Tudo limpo no Firebase.' });
-  };
-
-  const handleImportExcel = (e) => {
-    if (isReadOnly) return;
-    const file = e.target.files[0];
-    if (!file) return;
-    setIsImporting(true);
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        pushToHistory(allocations);
-        const bstr = evt.target.result;
-        const wb = window.XLSX.read(bstr, { type: 'binary' });
-        const data = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
-        const headers = data[0].map(h => String(h).toUpperCase().trim());
-        const rows = data.slice(1);
-        const idx = {
-          maquina: Math.max(headers.indexOf('MÁQUINA'), headers.indexOf('MAQUINA')),
-          item: headers.indexOf('ITEM'),
-          itemFinal: Math.max(headers.indexOf('ITEM FINAL'), headers.indexOf('ITEMFINAL')),
-          descricao: Math.max(headers.indexOf('DESCRIÇÃO'), headers.indexOf('DESCRICAO')),
-          quantidade: headers.indexOf('QUANTIDADE'),
-          op: headers.indexOf('OP')
-        };
-        const newItems = rows.filter(row => row.length > 0 && row[idx.maquina] !== undefined).map((row, index) => {
-          let maq = String(row[idx.maquina] || '').trim();
-          if (/^\d+$/.test(maq)) maq = `EXT${maq}`;
-          return {
-            id: Date.now() + index,
-            sequencia: '', maquina: maq, item: String(row[idx.item] || ''),
-            itemFinal: String(row[idx.itemFinal] || ''), descricao: String(row[idx.descricao] || ''),
-            quantidade: parseFloat(String(row[idx.quantidade] || 0).replace('.', '').replace(',', '.')) || 0,
-            ordemProducao: String(row[idx.op] || ''), perdaCount: 0, status: 'Pendente'
-          };
-        });
-        setAllocations(prev => [...prev, ...newItems]);
-      } catch (err) { setCopyFeedback({ type: 'error', message: 'Erro na importação.' }); }
-      finally { setIsImporting(false); e.target.value = null; }
-    };
-    reader.readAsBinaryString(file);
-  };
-
-  const handleSave = (e) => {
-    e.preventDefault();
-    if (isReadOnly) return;
-    pushToHistory(allocations);
-    const qty = parseFloat(String(formData.quantidade).replace(',', '.'));
-    const dataToSave = { ...formData, quantidade: isNaN(qty) ? 0 : qty };
-    if (editingId) setAllocations(prev => prev.map(item => item.id === editingId ? { ...dataToSave, id: editingId } : item));
-    else setAllocations(prev => [...prev, { ...dataToSave, id: Date.now() }]);
-    setIsModalOpen(false);
-  };
-
-  const toggleStatus = (item) => {
-    if (isReadOnly) return;
-    pushToHistory(allocations);
-    const newStatus = item.status === 'Pendente' ? 'Conferido' : 'Pendente';
-    setAllocations(prev => prev.map(a => a.id === item.id ? { ...a, status: newStatus } : a));
-  };
-
-  const handleAddPerda = (item) => {
-    if (isReadOnly) return;
-    pushToHistory(allocations);
-    const newQty = (parseFloat(item.quantidade) || 0) + parseFloat(lossValue);
-    const newCount = (item.perdaCount || 0) + 1;
-    setAllocations(prev => prev.map(a => a.id === item.id ? { ...a, quantidade: newQty, perdaCount: newCount } : a));
-  };
-
-  const handleResetPerda = (item) => {
-    if (isReadOnly) return;
-    pushToHistory(allocations);
-    const currentCount = item.perdaCount || 0;
-    const newQty = (parseFloat(item.quantidade) || 0) - (currentCount * parseFloat(lossValue));
-    setAllocations(prev => prev.map(a => a.id === item.id ? { ...a, quantidade: newQty, perdaCount: 0 } : a));
-  };
-
-  const confirmDelete = () => {
-    if (!deleteTargetId || isReadOnly) return;
-    pushToHistory(allocations);
-    setAllocations(prev => prev.filter(a => a.id !== deleteTargetId));
-    setDeleteTargetId(null);
-    setCopyFeedback({ type: 'success', message: 'Alocação eliminada.' });
-  };
-
-  const handleAddOrUpdateSafetyStock = (e) => {
-    e.preventDefault();
-    const cliente = String(newSafetyItem.cliente || '').trim();
-    const itemCode = String(newSafetyItem.item || '').trim().toUpperCase();
-    const qty = parsePtBrFloat(newSafetyItem.quantidade);
-    const est = parsePtBrFloat(newSafetyItem.estoque);
-    const pend = Math.max(0, qty - est);
-    const dataDisp = String(newSafetyItem.dataDisponibilidade || '').trim();
-    const statusVal = pend === 0 ? 'Em Estoque' : (newSafetyItem.status || 'Pendente');
-
-    if (!itemCode) return;
-
-    if (editingSafetyId) {
-      setSafetyStocks(prev => prev.map(s => s.id === editingSafetyId ? {
-        ...s,
-        cliente,
-        item: itemCode,
-        quantidade: qty,
-        estoque: est,
-        pendente: pend,
-        dataDisponibilidade: dataDisp,
-        status: statusVal
-      } : s));
-      setEditingSafetyId(null);
-      setCopyFeedback({ type: 'success', message: 'Estoque de Segurança atualizado!' });
-    } else {
-      setSafetyStocks(prev => [
-        ...prev,
-        {
-          id: Date.now(),
-          cliente,
-          item: itemCode,
-          quantidade: qty,
-          estoque: est,
-          pendente: pend,
-          dataDisponibilidade: dataDisp,
-          status: statusVal
-        }
-      ]);
-      setCopyFeedback({ type: 'success', message: 'Estoque de Segurança adicionado!' });
-    }
-
-    setNewSafetyItem({ 
-      cliente: '', 
-      item: '', 
-      quantidade: '', 
-      estoque: '', 
-      pendente: '', 
-      dataDisponibilidade: '', 
-      status: 'Em Estoque' 
-    });
-  };
-
-  const handleEditSafetyStock = (stock) => {
-    setEditingSafetyId(stock.id);
-    setNewSafetyItem({
-      cliente: stock.cliente || '',
-      item: stock.item || '',
-      quantidade: stock.quantidade !== undefined ? String(stock.quantidade) : '',
-      estoque: stock.estoque !== undefined ? String(stock.estoque) : '',
-      pendente: stock.pendente !== undefined ? String(stock.pendente) : '',
-      dataDisponibilidade: stock.dataDisponibilidade || '',
-      status: stock.status || 'Em Estoque'
-    });
-  };
-
-  const handleCancelEditSafetyStock = () => {
-    setEditingSafetyId(null);
-    setNewSafetyItem({ 
-      cliente: '', 
-      item: '', 
-      quantidade: '', 
-      estoque: '', 
-      pendente: '', 
-      dataDisponibilidade: '', 
-      status: 'Em Estoque' 
-    });
-  };
-
-  const toggleSafetyStockStatus = (id) => {
-    if (isReadOnly) return;
-    setSafetyStocks(prev => prev.map(s => {
-      if (s.id === id) {
-        const nextStatus = s.status === 'Em Estoque' ? 'Pendente' : 'Em Estoque';
-        return { ...s, status: nextStatus };
-      }
-      return s;
-    }));
-  };
-
-  const handleDeleteSafetyStock = (id) => {
-    if (isReadOnly) return;
-    setSafetyStocks(prev => prev.filter(s => s.id !== id));
-    setCopyFeedback({ type: 'success', message: 'Regra removida.' });
-  };
-
-  const handleGenerateSafetyStockPDF = useCallback(() => {
-    if (safetyStocks.length === 0) {
-      setCopyFeedback({ type: 'error', message: 'Nenhum registro no Estoque de Segurança para exportar.' });
-      return;
-    }
-
-    const today = new Date().toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    });
-
-    const tableRowsHtml = safetyStocks.map(stock => {
-      const isGreen = stock.status === 'Em Estoque';
-      const statusBg = isGreen ? '#10b981' : '#f59e0b';
-      const statusText = isGreen ? 'EM ESTOQUE' : 'PENDENTE';
-      return `
-        <tr>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 700; font-size: 11px; text-transform: uppercase;">${stock.cliente || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 800; font-size: 11px; text-transform: uppercase; color: #1e293b;">${stock.item || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 700; font-size: 11px; text-align: center; color: #334155;">${formatQty(stock.quantidade)} kg</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 800; font-size: 11px; text-align: center; color: #059669;">${formatQty(stock.estoque)} kg</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 800; font-size: 11px; text-align: center; color: #d97706;">${formatQty(stock.pendente)} kg</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 700; font-size: 11px; text-align: center; color: #475569;">${stock.dataDisponibilidade || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: center;">
-            <span style="background-color: ${statusBg}; color: #ffffff; padding: 4px 12px; border-radius: 9999px; font-size: 9px; font-weight: 900; letter-spacing: 0.5px; display: inline-block;">
-              ${statusText}
-            </span>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    const printableHtml = `
-      <!DOCTYPE html>
-      <html lang="pt-BR">
-      <head>
-        <meta charset="UTF-8">
-        <title>ESTOQUE DE SEGURANÇA - ${today}</title>
-        <style>
-          @page {
-            size: A4 landscape;
-            margin: 12mm;
-          }
-          * {
-            box-sizing: border-box;
-          }
-          body {
-            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            color: #0f172a;
-            margin: 0;
-            padding: 0;
-            background: #ffffff;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-          }
-          .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 3px solid #2563eb;
-            padding-bottom: 14px;
-            margin-bottom: 20px;
-          }
-          .title {
-            font-size: 22px;
-            font-weight: 900;
-            color: #1e293b;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin: 0;
-          }
-          .subtitle {
-            font-size: 11px;
-            color: #64748b;
-            margin-top: 4px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          .date-badge {
+        ::-webkit-scrollbar-track {
             background: #f1f5f9;
-            border: 1.5px solid #cbd5e1;
-            padding: 8px 16px;
-            border-radius: 12px;
-            font-size: 11px;
-            font-weight: 900;
-            color: #1e293b;
-            text-align: right;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            table-layout: fixed;
-          }
-          th {
-            background-color: #2563eb;
-            color: #ffffff;
-            font-size: 10px;
-            font-weight: 900;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            padding: 10px;
-            text-align: left;
-            border: none;
-          }
-          .footer {
-            margin-top: 24px;
-            padding-top: 12px;
-            border-top: 1px solid #e2e8f0;
-            display: flex;
-            justify-content: space-between;
-            font-size: 9px;
-            color: #94a3b8;
-            font-weight: 800;
-            text-transform: uppercase;
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div>
-            <h1 class="title">ESTOQUE DE SEGURANÇA</h1>
-            <div class="subtitle">Relatório de Gestão - Alocação MG1 PCP</div>
-          </div>
-          <div class="date-badge">
-            DATA: ${today}
-          </div>
-        </div>
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
 
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 18%;">Cliente</th>
-              <th style="width: 12%;">Item</th>
-              <th style="width: 14%; text-align: center;">Quantidade</th>
-              <th style="width: 14%; text-align: center;">Estoque</th>
-              <th style="width: 16%; text-align: center;">Pendente Produção</th>
-              <th style="width: 14%; text-align: center;">Data Disponibilidade</th>
-              <th style="width: 12%; text-align: center;">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRowsHtml}
-          </tbody>
-        </table>
-
-        <div class="footer">
-          <span>Relatório de Estoque de Segurança - PCP</span>
-          <span>Página 1 de 1</span>
-        </div>
-      </body>
-      </html>
-    `;
-
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(printableHtml);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-      }, 300);
-    } else {
-      const iframe = document.createElement('iframe');
-      iframe.style.position = 'fixed';
-      iframe.style.right = '0';
-      iframe.style.bottom = '0';
-      iframe.style.width = '0';
-      iframe.style.height = '0';
-      iframe.style.border = '0';
-      document.body.appendChild(iframe);
-      iframe.contentWindow.document.open();
-      iframe.contentWindow.document.write(printableHtml);
-      iframe.contentWindow.document.close();
-      setTimeout(() => {
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
-        document.body.removeChild(iframe);
-      }, 300);
-    }
-    setCopyFeedback({ type: 'success', message: 'Relatório PDF gerado com sucesso!' });
-  }, [safetyStocks, formatQty]);
-
-  return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 font-sans pb-20 w-full">
-      {copyFeedback && (
-        <div className={`fixed top-4 right-4 z-[100] px-6 py-3 rounded-2xl shadow-2xl border flex items-center gap-3 animate-in slide-in-from-right duration-300 ${copyFeedback.type === 'success' ? 'bg-emerald-500 text-white border-emerald-400' : 'bg-red-500 text-white border-red-400'}`}>
-          {copyFeedback.type === 'success' ? <Icons.Check /> : <Icons.Alert />}
-          <span className="font-bold text-sm uppercase tracking-wider">{copyFeedback.message}</span>
-        </div>
-      )}
-
-      <input type="file" ref={fileInputRef} onChange={handleImportExcel} accept=".xlsx, .xls" className="hidden" />
-
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm w-full">
-        <div className="w-full px-6 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-start">
-            <div className="relative">
-              <button 
-                onClick={() => setIsMenuOpen(!isMenuOpen)} 
-                className="p-2.5 text-slate-700 hover:text-blue-600 hover:bg-blue-50 bg-slate-50 border border-slate-200 rounded-2xl transition-all flex items-center justify-center shadow-sm active:scale-95"
-                title="Menu Principal"
-              >
-                <Icons.Menu />
-              </button>
-              
-              {isMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)}></div>
-                  <div className="absolute left-0 top-14 z-50 bg-white rounded-2xl shadow-2xl border border-slate-200 w-64 py-2 animate-in fade-in zoom-in duration-150">
-                    <div className="px-4 py-2.5 border-b border-slate-100">
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Menu do Sistema</span>
-                    </div>
-                    
-                    <button 
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setIsSafetyStockOpen(true);
-                      }}
-                      className="w-full px-4 py-3 text-left text-xs font-black uppercase text-slate-700 hover:bg-blue-50 hover:text-blue-600 flex items-center gap-3 transition-colors"
-                    >
-                      <span className="text-blue-600"><Icons.Shield /></span>
-                      <span>Estoque de Segurança</span>
-                    </button>
-
-                    <div>
-                      <button 
-                        onClick={() => setIsObsSubMenuOpen(!isObsSubMenuOpen)}
-                        className="w-full px-4 py-3 text-left text-xs font-black uppercase text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors border-t border-slate-100"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="text-slate-400"><Icons.FileText /></span>
-                          <span>Observação</span>
-                        </div>
-                        <span className={`text-slate-400 transition-transform duration-200 ${isObsSubMenuOpen ? 'rotate-90' : ''}`}>
-                          <Icons.ChevronRight />
-                        </span>
-                      </button>
-
-                      {isObsSubMenuOpen && (
-                        <div className="bg-slate-50 py-1 pl-8 pr-2 border-y border-slate-100 flex flex-col gap-1">
-                          <button 
-                            onClick={() => {
-                              setIsMenuOpen(false);
-                              setIsObsSubMenuOpen(false);
-                              setIsAlocacaoObsModalOpen(true);
-                            }}
-                            className="w-full px-3 py-2 text-left text-xs font-black uppercase text-blue-600 hover:bg-blue-100/50 rounded-xl flex items-center gap-2 transition-colors"
-                          >
-                            <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                            <span>Alocação</span>
-                          </button>
-
-                          <button 
-                            onClick={() => {
-                              setIsMenuOpen(false);
-                              setIsObsSubMenuOpen(false);
-                              setIsMatrizCamadasObsModalOpen(true);
-                            }}
-                            className="w-full px-3 py-2 text-left text-xs font-black uppercase text-blue-600 hover:bg-blue-100/50 rounded-xl flex items-center gap-2 transition-colors"
-                          >
-                            <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                            <span>Matriz-Camadas</span>
-                          </button>
-
-                          <button 
-                            onClick={() => {
-                              setIsMenuOpen(false);
-                              setIsObsSubMenuOpen(false);
-                              setIsExtrusorasObsModalOpen(true);
-                            }}
-                            className="w-full px-3 py-2 text-left text-xs font-black uppercase text-blue-600 hover:bg-blue-100/50 rounded-xl flex items-center gap-2 transition-colors"
-                          >
-                            <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                            <span>Extrusoras</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    <button 
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setIsSettingsOpen(true);
-                      }}
-                      className="w-full px-4 py-3 text-left text-xs font-black uppercase text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors border-t border-slate-100"
-                    >
-                      <span className="text-slate-400"><Icons.Settings /></span>
-                      <span>Configurações</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <h1 className="text-xl font-black tracking-tight text-slate-800 uppercase text-center sm:text-left">Alocação MG1 - PCP</h1>
-          </div>
-          
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-center sm:justify-end">
-            <button 
-              onClick={() => {
-                setIsReadOnly(!isReadOnly);
-                setCopyFeedback({
-                  type: 'success',
-                  message: !isReadOnly ? 'Modo Leitura ativo!' : 'Modo Edição ativo!'
-                });
-              }} 
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl border transition-all font-black text-xs uppercase tracking-wider shadow-md ${isReadOnly ? 'bg-amber-500 text-white border-amber-600 shadow-amber-100' : 'bg-slate-800 text-white border-slate-900'}`}
-              title={isReadOnly ? "Mudar para Modo Edição" : "Mudar para Modo Leitura"}
-            >
-              {isReadOnly ? <Icons.Lock /> : <Icons.Unlock />}
-              <span>{isReadOnly ? "Modo Leitura" : "Modo Edição"}</span>
+    <!-- Cabeçalho Principal -->
+    <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shadow-sm sticky top-0 z-30">
+        <div class="flex items-center gap-4">
+            <button onclick="toggleSidebarMenu()" class="text-slate-600 hover:text-slate-900 text-xl p-2 rounded-xl hover:bg-slate-100 transition-colors" title="Menu Principal">
+                <i class="fa-solid fa-bars"></i>
             </button>
-            
-            <button onClick={() => setIsSettingsOpen(true)} className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-2xl transition-all">
-              <Icons.Settings />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main className="w-full px-6 py-8 flex flex-col gap-6">
-        
-        {/* Painel de Indicadores */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-          <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Painel Geral</span>
-              <h3 className="text-2xl font-black text-slate-800 tabular-nums">
-                {stats.total} <span className="text-xs font-bold text-slate-400 uppercase">Alocações Planeadas</span>
-              </h3>
-            </div>
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl">
-              <Icons.ClipboardList />
-            </div>
-          </div>
-
-          <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Rendimento</span>
-                <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2">
-                  <span className="text-emerald-500"><Icons.TrendingUp /></span>
-                  <span className="tabular-nums">Eficiência de Conferência</span>
-                </h3>
-              </div>
-              <span className="text-2xl font-black text-emerald-600 tabular-nums bg-emerald-50 px-3.5 py-1.5 rounded-2xl border border-emerald-100">
-                {stats.percentage}%
-              </span>
-            </div>
-            
-            <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden border border-slate-200">
-              <div 
-                className="bg-emerald-500 h-full rounded-full transition-all duration-500" 
-                style={{ width: `${stats.percentage}%` }}
-              ></div>
-            </div>
-            <div className="flex justify-between items-center mt-2 text-[10px] font-black uppercase text-slate-400 tracking-wider">
-              <span>{stats.checked} Conferidos</span>
-              <span>{stats.total - stats.checked} Pendentes</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Barra de Ferramentas */}
-        <section className="bg-white p-4 rounded-3xl shadow-sm border border-slate-200 w-full">
-          <div className="flex flex-col lg:flex-row gap-4 justify-between items-center">
-            <div className="relative w-full lg:w-[450px]">
-              <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"><Icons.Search /></div>
-              <input type="text" placeholder="Pesquisar..." className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all text-sm font-medium" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-            </div>
-            <div className="flex flex-wrap gap-2 w-full lg:w-auto">
-              <button 
-                onClick={() => { setIsQtyOnlyMode(false); setEditingId(null); setFormData({ sequencia: '', maquina: '', item: '', itemFinal: '', descricao: '', quantidade: '', ordemProducao: '', perdaCount: 0, status: 'Pendente' }); setIsModalOpen(true); }} 
-                disabled={isReadOnly || allocations.length >= MAX_ROWS} 
-                className={`flex-1 lg:flex-none flex items-center justify-center gap-2 px-6 py-3 text-white rounded-2xl transition-all shadow-lg font-black text-xs uppercase tracking-widest ${isReadOnly ? 'bg-slate-400 cursor-not-allowed opacity-50 shadow-none' : 'bg-blue-600 hover:bg-blue-700'}`}
-              >
-                <Icons.Plus /> Nova Alocação
-              </button>
-              
-              <div className="flex gap-2">
-                <button 
-                  onClick={handleUndo} 
-                  disabled={isReadOnly || history.length === 0} 
-                  className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md ${isReadOnly || history.length === 0 ? 'bg-slate-100 text-slate-300 cursor-not-allowed shadow-none' : 'bg-amber-500 text-white hover:bg-amber-600 shadow-amber-100'}`}
-                  title="Anular última ação (Ctrl + Z)"
-                >
-                  <Icons.Undo /> Desfazer
-                </button>
-                <button 
-                  onClick={handleSaveToCloud} 
-                  disabled={isSaving || isReadOnly} 
-                  className={`flex items-center gap-2 px-6 py-3 text-white rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-lg ${isReadOnly ? 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-50 shadow-none' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-50'}`}
-                >
-                  {isSaving ? <Icons.Loader2 className="animate-spin" /> : <Icons.Save />}
-                  <span>{isSaving ? 'Salvando...' : 'Salvar'}</span>
-                </button>
-                <button 
-                  onClick={() => setIsClearModalOpen(true)} 
-                  disabled={isReadOnly}
-                  className={`flex items-center gap-2 px-6 py-3 border rounded-2xl font-black text-xs uppercase transition-all shadow-md ${isReadOnly ? 'bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed shadow-none' : 'bg-red-50 text-red-600 border border-red-100 hover:bg-red-600 hover:text-white shadow-red-50'}`}
-                >
-                  <Icons.Trash /> Limpar
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-slate-100">
-            <button 
-              onClick={() => fileInputRef.current.click()} 
-              disabled={isImporting || isReadOnly} 
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-[10px] uppercase shadow-md transition-all ${isReadOnly ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-black disabled:opacity-50'}`}
-            >
-              {isImporting ? <Icons.Loader2 className="w-4 h-4 animate-spin" /> : <Icons.Import />} Incluir
-            </button>
-            <button 
-              onClick={handleSequenciar} 
-              disabled={isReadOnly}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-[10px] uppercase shadow-md transition-all ${isReadOnly ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none' : 'bg-slate-900 text-white hover:bg-black'}`}
-            >
-              <Icons.ListOrdered /> Sequenciar
-            </button>
-            <button 
-              onClick={handleJuncao} 
-              disabled={isReadOnly}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-[10px] uppercase shadow-md transition-all ${isReadOnly ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none' : 'bg-slate-900 text-white hover:bg-black'}`}
-            >
-              <Icons.Layers /> Junção
-            </button>
-            <button onClick={handleCopyData} className="flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-xl font-black text-[10px] uppercase shadow-md hover:bg-black active:scale-95 transition-all"><Icons.Copy /> Copiar Dados</button>
-          </div>
-        </section>
-
-        {/* Tabela Principal */}
-        <section className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden flex flex-col w-full">
-          <div className="overflow-x-auto min-h-[300px] w-full">
-            <table className="w-full text-left border-collapse table-fixed">
-              <thead>
-                <tr className="border-b-2 border-slate-100">
-                  <th className="w-[4%] px-2 py-5 text-xs font-black text-white uppercase bg-blue-600 border-r border-blue-500 text-center">Seq.</th>
-                  <th className="w-[7%] px-4 py-5 text-xs font-black text-white uppercase bg-blue-600 border-r border-blue-500">Máquina</th>
-                  <th className="w-[7%] px-4 py-5 text-xs font-black text-white uppercase bg-blue-600 border-r border-blue-500">Item</th>
-                  <th className="w-[12%] px-4 py-5 text-xs font-black text-white uppercase bg-blue-600 border-r border-blue-500">Item Final</th>
-                  <th className="w-[24%] px-4 py-5 text-xs font-black text-white uppercase bg-blue-600 border-r border-blue-500">Descrição</th>
-                  <th className="w-[8%] px-4 py-5 text-xs font-black text-white uppercase bg-blue-600 border-r border-blue-500 text-center">Quantidade</th>
-                  <th className="w-[8%] px-4 py-5 text-xs font-black text-slate-800 uppercase bg-yellow-400 border-r border-yellow-500">OP</th>
-                  <th className="w-[6%] px-2 py-5 text-xs font-black text-slate-800 uppercase bg-yellow-400 border-r border-yellow-500 text-center">Perda</th>
-                  <th className="w-[7%] px-2 py-5 text-xs font-black text-slate-800 uppercase bg-yellow-400 border-r border-yellow-500 text-center">Status</th>
-                  <th className="w-[6%] px-4 py-5 text-xs font-black text-white uppercase bg-slate-800 border-r border-slate-700 text-right">
-                    {isReadOnly ? "Estado" : "Ações"}
-                  </th>
-                  <th className="w-[11%] px-2 py-5 text-[10px] font-black text-white uppercase bg-slate-800 text-center">
-                    Estoque de Segurança
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filtered.map((item) => {
-                  return (
-                    <tr key={item.id} className="hover:bg-slate-50 transition-colors group border-b border-slate-100">
-                      <td className="px-2 py-4 text-center font-black text-blue-600 tabular-nums">{item.sequencia || '-'}</td>
-                      <td className="px-4 py-4 font-bold text-slate-700 whitespace-nowrap">{item.maquina || '-'}</td>
-                      <td className="px-4 py-4 text-sm font-semibold text-slate-600 whitespace-nowrap">{item.item || '-'}</td>
-                      
-                      <td className="px-4 py-4 font-mono text-sm text-slate-500 break-words">
-                        {item.itensFinaisAgrupados && item.itensFinaisAgrupados.length > 0 
-                          ? item.itensFinaisAgrupados.join(' / ') 
-                          : (item.itemFinal || '-')}
-                      </td>
-                      
-                      <td className="px-4 py-4 text-sm text-slate-600 break-words whitespace-normal font-medium leading-relaxed">
-                        {item.descricao || '-'}
-                      </td>
-                      
-                      <td className="px-4 py-4">
-                        <div className="flex items-center justify-center gap-1 group/qty">
-                          {!isReadOnly && (
-                            <button onClick={() => { setIsQtyOnlyMode(true); setEditingId(item.id); setFormData(item); setIsModalOpen(true); }} className="p-1 text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all opacity-0 group-hover/qty:opacity-100"><Icons.Pencil /></button>
-                          )}
-                          <div className="flex flex-col items-center">
-                            <span className="font-black text-blue-600 text-base tabular-nums">{formatQty(item.quantidade)}</span>
-                            <span className="text-[9px] text-slate-400 uppercase font-black tracking-tighter">kg</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 font-bold text-slate-700 whitespace-nowrap tabular-nums">{item.ordemProducao || '-'}</td>
-                      <td className="px-2 py-4 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button 
-                            onClick={() => !isReadOnly && handleAddPerda(item)} 
-                            disabled={isReadOnly}
-                            className={`min-w-[54px] py-1.5 rounded-xl text-xs font-black transition-all border-2 active:scale-95 shadow-sm ${isReadOnly ? 'cursor-not-allowed opacity-60' : ''} ${(item.perdaCount || 0) > 0 ? 'bg-emerald-500 text-white border-emerald-600 shadow-md' : 'bg-white text-slate-300 border-slate-100 hover:border-slate-300'}`}
-                          >
-                            {lossValue}
-                          </button>
-                          {!isReadOnly && (item.perdaCount || 0) > 0 && (
-                            <div className="flex flex-col items-start scale-90">
-                              <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-1 py-0.5 rounded-md border border-emerald-100">{item.perdaCount}x</span>
-                              <button onClick={() => handleResetPerda(item)} className="text-[8px] font-black text-slate-300 hover:text-red-400 uppercase tracking-tighter flex items-center gap-0.5"><Icons.Refresh /> reset</button>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-2 py-4 text-center">
-                        <button 
-                          onClick={() => !isReadOnly && toggleStatus(item)} 
-                          disabled={isReadOnly}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider border transition-all ${isReadOnly ? 'cursor-not-allowed opacity-80' : ''} ${item.status === 'Conferido' ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-slate-400'}`}
-                        >
-                          {item.status === 'Conferido' ? <Icons.Check /> : <Icons.Pending />} {item.status}
-                        </button>
-                      </td>
-                      <td className="px-4 py-4 text-right">
-                        {isReadOnly ? (
-                          <span className="text-amber-500 text-[9px] font-black uppercase tracking-wider bg-amber-50 px-2 py-1 rounded-lg border border-amber-100 inline-flex items-center gap-1">
-                            <Icons.Lock /> Trancado
-                          </span>
-                        ) : (
-                          <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button onClick={() => { setIsQtyOnlyMode(false); setEditingId(item.id); setFormData(item); setIsModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"><Icons.Edit /></button>
-                            <button onClick={() => setDeleteTargetId(item.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"><Icons.Trash /></button>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* CÉLULA DA COLUNA ESTOQUE DE SEGURANÇA */}
-                      <td className="px-2 py-4 text-center">
-                        {(() => {
-                          const stockRules = safetyStocks.filter(s => s.item === String(item.item || '').trim().toUpperCase());
-                          if (stockRules.length === 0) return <span className="text-slate-300 text-[10px] font-bold">-</span>;
-                          return (
-                            <div className="flex flex-col items-center gap-1">
-                              {stockRules.map(stock => {
-                                const qtyToShow = stock.estoque !== undefined && stock.estoque !== null && stock.estoque !== '' 
-                                  ? stock.estoque 
-                                  : stock.quantidade;
-                                return (
-                                  <button
-                                    key={stock.id}
-                                    onClick={() => toggleSafetyStockStatus(stock.id)}
-                                    disabled={isReadOnly}
-                                    className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-500 text-white border border-emerald-600 shadow-md hover:bg-emerald-600 transition-all active:scale-95"
-                                    title={`Cliente: ${stock.cliente || 'Geral'} | Qtd Total: ${formatQty(stock.quantidade)} kg | Estoque Atual: ${formatQty(stock.estoque)} kg | Pendente: ${formatQty(stock.pendente)} kg | Disp: ${stock.dataDisponibilidade || '-'}`}
-                                  >
-                                    <Icons.Shield />
-                                    <span>{formatQty(qtyToShow)} kg</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          );
-                        })()}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="bg-slate-50 px-6 py-4 border-t border-slate-200 flex justify-between items-center text-[10px] font-black uppercase tracking-widest mt-auto">
-            <span className="text-slate-500">Total: <span className={allocations.length >= MAX_ROWS ? 'text-red-600' : 'text-blue-600'}>{allocations.length} / {MAX_ROWS}</span></span>
-            <span className="text-[9px] text-slate-400 italic flex items-center gap-2 font-bold">
-              <Icons.CloudCheck /> Sincronização em tempo real ativa no Firebase
+            <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+                ALOCAÇÃO MG1 - PCP
+            </h1>
+            <span id="sync-status-badge" class="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">
+                <i class="fa-solid fa-cloud-arrow-up text-blue-600"></i>
+                <span id="sync-status-text">Local</span>
             </span>
-          </div>
-        </section>
-        </main>
-      {/* MODAL DE OBSERVAÇÃO - EXTRUSORAS */}
-      {isExtrusorasObsModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto py-10">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-5xl overflow-hidden animate-in zoom-in duration-200 my-auto">
-            <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight flex items-center gap-2">
-                <span className="text-blue-600"><Icons.Cpu /></span> Observação - Extrusoras e Capacidade
-              </h2>
-              <button onClick={() => setIsExtrusorasObsModalOpen(false)} className="p-2 bg-slate-200/50 rounded-full hover:bg-slate-200 transition-colors"><Icons.X /></button>
-            </div>
-
-            <div className="p-8 space-y-8 max-h-[80vh] overflow-y-auto">
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <div className="bg-slate-200/80 px-4 py-2.5 text-xs font-black uppercase text-slate-700 border-b border-slate-300">
-                    Grupos de Máquinas & Centro de Produção
-                  </div>
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100 text-slate-600 text-[10px] font-black uppercase border-b border-slate-200">
-                        <th className="px-4 py-2 border-r border-slate-200">GRUPO DE MAQUINAS</th>
-                        <th className="px-4 py-2">CENTRO DE PRODUÇÃO</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-4 py-2 border-r border-slate-200">1001 - 1002 - 1003</td><td className="px-4 py-2 font-black text-blue-600">LISO</td></tr>
-                      <tr><td className="px-4 py-2 border-r border-slate-200">1004 - 1005</td><td className="px-4 py-2"></td></tr>
-                      <tr><td className="px-4 py-2 border-r border-slate-200">1010 - 1013</td><td className="px-4 py-2"></td></tr>
-                      <tr><td className="px-4 py-2 border-r border-slate-200">1015 - 1017</td><td className="px-4 py-2"></td></tr>
-                      <tr><td className="px-4 py-2 border-r border-slate-200">1016 - 1018</td><td className="px-4 py-2"></td></tr>
-                      <tr><td className="px-4 py-2 border-r border-slate-200">1019 - 1020</td><td className="px-4 py-2"></td></tr>
-                      <tr><td className="px-4 py-2 border-r border-slate-200">1032 - 1031</td><td className="px-4 py-2"></td></tr>
-                      <tr className="bg-slate-100/80"><td className="px-4 py-2 border-r border-slate-200 font-black">1007 - 1008 -1012 -1031</td><td className="px-4 py-2 font-black text-emerald-600">FFS</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <div className="bg-slate-200/80 px-4 py-2.5 text-xs font-black uppercase text-slate-700 border-b border-slate-300">
-                    Capacidade de Produção Diária
-                  </div>
-                  <div className="max-h-64 overflow-y-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead className="sticky top-0 bg-slate-100 text-slate-600 text-[10px] font-black uppercase border-b border-slate-200">
-                        <tr>
-                          <th className="px-4 py-2 border-r border-slate-200">MAQUINA</th>
-                          <th className="px-4 py-2 text-right">PRODUÇÃO DIARIA – Kg/H</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1001</td><td className="px-4 py-1.5 text-right font-black tabular-nums">300</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1002</td><td className="px-4 py-1.5 text-right font-black tabular-nums">300</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1003</td><td className="px-4 py-1.5 text-right font-black tabular-nums">300</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1004</td><td className="px-4 py-1.5 text-right font-black tabular-nums">400</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1005</td><td className="px-4 py-1.5 text-right font-black tabular-nums">400</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1010</td><td className="px-4 py-1.5 text-right font-black tabular-nums">400</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1013</td><td className="px-4 py-1.5 text-right font-black tabular-nums">280</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1015</td><td className="px-4 py-1.5 text-right font-black tabular-nums">600</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1016</td><td className="px-4 py-1.5 text-right font-black tabular-nums">300</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1017</td><td className="px-4 py-1.5 text-right font-black tabular-nums">600</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1018</td><td className="px-4 py-1.5 text-right font-black tabular-nums">700</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1019</td><td className="px-4 py-1.5 text-right font-black tabular-nums">550</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1020</td><td className="px-4 py-1.5 text-right font-black tabular-nums">300</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1032</td><td className="px-4 py-1.5 text-right font-black tabular-nums">850</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1033</td><td className="px-4 py-1.5 text-right font-black tabular-nums">140</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1007</td><td className="px-4 py-1.5 text-right font-black tabular-nums">170</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1008</td><td className="px-4 py-1.5 text-right font-black tabular-nums">200</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1012</td><td className="px-4 py-1.5 text-right font-black tabular-nums">180</td></tr>
-                        <tr><td className="px-4 py-1.5 border-r border-slate-200">1031</td><td className="px-4 py-1.5 text-right font-black tabular-nums">300</td></tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                <div className="bg-slate-200/80 px-4 py-2.5 text-xs font-black uppercase text-slate-700 border-b border-slate-300">
-                  Divisão de Especialistas
-                </div>
-                <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-                  <div className="flex items-center gap-3 bg-white p-3 rounded-xl border border-red-200 shadow-sm">
-                    <div className="font-black text-red-600 text-sm w-28">CLEITON ➔</div>
-                    <div className="text-red-600 font-bold text-xs space-x-1">
-                      <span>1001,</span><span>1002,</span><span>1003,</span><span>1004,</span><span>1005,</span><span>1010,</span><span>1013</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 bg-white p-3 rounded-xl border border-emerald-200 shadow-sm">
-                    <div className="text-emerald-600 font-bold text-xs space-x-1 flex-1">
-                      <span>1015,</span><span>1017,</span><span>1016,</span><span>1018,</span><span>1019,</span><span>1020,</span><span>1032,</span><span>1033</span>
-                    </div>
-                    <div className="font-black text-emerald-600 text-sm w-28 text-right">➔ BENEDITO</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                <div className="bg-slate-200/80 px-4 py-2.5 text-xs font-black uppercase text-slate-700 border-b border-slate-300">
-                  Responsáveis pelas Máquinas
-                </div>
-                <table className="w-full text-center border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-700 text-xs font-black uppercase border-b border-slate-200">
-                      <th className="px-4 py-2.5 border-r border-slate-200 text-red-600">FABIANO</th>
-                      <th className="px-4 py-2.5 border-r border-slate-200 text-emerald-600">DANIEL</th>
-                      <th className="px-4 py-2.5 text-purple-600">RENATO</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-xs font-black">
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-red-600">1001</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1015</td><td className="px-4 py-1.5 text-purple-600">1007</td></tr>
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-red-600">1002</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1017</td><td className="px-4 py-1.5 text-purple-600">1008</td></tr>
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-red-600">1003</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1016</td><td className="px-4 py-1.5 text-purple-600">1012</td></tr>
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-red-600">1004</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1018</td><td className="px-4 py-1.5 text-purple-600">1031</td></tr>
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-red-600">1005</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1019</td><td className="px-4 py-1.5 text-slate-300">-</td></tr>
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-red-600">1010</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1020</td><td className="px-4 py-1.5 text-slate-300">-</td></tr>
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-red-600">1013</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1032</td><td className="px-4 py-1.5 text-slate-300">-</td></tr>
-                    <tr><td className="px-4 py-1.5 border-r border-slate-200 text-slate-300">-</td><td className="px-4 py-1.5 border-r border-slate-200 text-emerald-600">1033</td><td className="px-4 py-1.5 text-slate-300">-</td></tr>
-                  </tbody>
-                </table>
-              </div>
-
-            </div>
-          </div>
         </div>
-      )}
-
-      {/* MODAL DE OBSERVAÇÃO - MATRIZ-CAMADAS */}
-      {isMatrizCamadasObsModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto py-10">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-6xl overflow-hidden animate-in zoom-in duration-200 my-auto">
-            <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight flex items-center gap-2">
-                <span className="text-blue-600"><Icons.Grid /></span> Observação - Especificações Matriz e Camadas
-              </h2>
-              <button onClick={() => setIsMatrizCamadasObsModalOpen(false)} className="p-2 bg-slate-200/50 rounded-full hover:bg-slate-200 transition-colors"><Icons.X /></button>
-            </div>
-
-            <div className="p-8 space-y-6 max-h-[80vh] overflow-y-auto">
-              <div className="bg-blue-50 border border-blue-200 p-4 rounded-2xl flex items-center gap-3 shadow-sm">
-                <div className="text-blue-600 text-2xl font-black">➔</div>
-                <div className="text-xs font-black text-slate-800 uppercase tracking-wider space-y-1">
-                  <div>MATRIZ: LARGURA DO BALÃO</div>
-                  <div>CAMADA: CAMADA DO FILME</div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1001</td><td className="px-2 py-2 border-r border-slate-200">350</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1002</td><td className="px-2 py-2 border-r border-slate-200">350</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1003</td><td className="px-2 py-2 border-r border-slate-200">450</td><td className="px-2 py-2">3</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1004</td><td className="px-2 py-2 border-r border-slate-200">600</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1005</td><td className="px-2 py-2 border-r border-slate-200">600</td><td className="px-2 py-2">3</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1007</td><td className="px-2 py-2 border-r border-slate-200">175</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1008</td><td className="px-2 py-2 border-r border-slate-200">175</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1012</td><td className="px-2 py-2 border-r border-slate-200">175</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1031</td><td className="px-2 py-2 border-r border-slate-200">160</td><td className="px-2 py-2">5</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1010</td><td className="px-2 py-2 border-r border-slate-200">450</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1013</td><td className="px-2 py-2 border-r border-slate-200">450</td><td className="px-2 py-2">3</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1015</td><td className="px-2 py-2 border-r border-slate-200">550</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1017</td><td className="px-2 py-2 border-r border-slate-200">550</td><td className="px-2 py-2">3</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1016</td><td className="px-2 py-2 border-r border-slate-200">350</td><td className="px-2 py-2">3</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1018</td><td className="px-2 py-2 border-r border-slate-200">550</td><td className="px-2 py-2">3</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1019</td><td className="px-2 py-2 border-r border-slate-200">550</td><td className="px-2 py-2">9</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1020</td><td className="px-2 py-2 border-r border-slate-200">500</td><td className="px-2 py-2">7</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-center border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-[10px] font-black uppercase">
-                        <th className="px-2 py-2.5 border-r border-slate-300">MAQUINA</th>
-                        <th className="px-2 py-2.5 border-r border-slate-300">MATRIZ</th>
-                        <th className="px-2 py-2.5">CAMADAS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1032</td><td className="px-2 py-2 border-r border-slate-200">550</td><td className="px-2 py-2">5</td></tr>
-                      <tr><td className="px-2 py-2 border-r border-slate-200 font-bold">1033</td><td className="px-2 py-2 border-r border-slate-200">350</td><td className="px-2 py-2">7</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-              </div>
-
-            </div>
-          </div>
+        <div class="flex items-center gap-3">
+            <button onclick="toggleEditMode()" id="edit-mode-btn" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-sm transition-all flex items-center gap-2">
+                <i id="edit-mode-icon" class="fa-solid fa-lock-open text-sm text-emerald-400"></i>
+                <span id="edit-mode-text">MODO EDIÇÃO (ATIVO)</span>
+            </button>
+            <button onclick="openSettingsModal()" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition-colors shadow-xs" title="Configurações (Incremento)">
+                <i class="fa-solid fa-gear"></i>
+            </button>
         </div>
-      )}
+    </header>
 
-      {/* MODAL DE OBSERVAÇÃO - ALOCAÇÃO */}
-      {isAlocacaoObsModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto py-10">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-5xl overflow-hidden animate-in zoom-in duration-200 my-auto">
-            <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight flex items-center gap-2">
-                <span className="text-blue-600"><Icons.FileText /></span> Observação - Guia de Alocação
-              </h2>
-              <button onClick={() => setIsAlocacaoObsModalOpen(false)} className="p-2 bg-slate-200/50 rounded-full hover:bg-slate-200 transition-colors"><Icons.X /></button>
-            </div>
-
-            <div className="p-8 space-y-8 max-h-[80vh] overflow-y-auto">
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-xs font-black uppercase">
-                        <th className="px-4 py-3 border-r border-slate-300">Dia da Semana</th>
-                        <th className="px-4 py-3">Alocação</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr>
-                        <td className="px-4 py-2.5 border-r border-slate-200">SEGUNDA</td>
-                        <td className="px-4 py-2.5">QUI</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 border-r border-slate-200">TERÇA</td>
-                        <td className="px-4 py-2.5">SEX</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 border-r border-slate-200">QUARTA</td>
-                        <td className="px-4 py-2.5">SAB - DOM</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 border-r border-slate-200">QUINTA</td>
-                        <td className="px-4 py-2.5">SEG</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 border-r border-slate-200">SEXTA</td>
-                        <td className="px-4 py-2.5">TER - QUA</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-200/80 text-slate-700 text-xs font-black uppercase">
-                        <th className="px-4 py-3 border-r border-slate-300 w-28 text-center">Cores</th>
-                        <th className="px-4 py-3">Tipo</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                      <tr>
-                        <td className="px-4 py-2 border-r border-slate-200 text-center">
-                          <span className="bg-[#ff0000] text-white px-3 py-1 rounded-md font-black block shadow-sm">C</span>
-                        </td>
-                        <td className="px-4 py-2">CANCELADO</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2 border-r border-slate-200 text-center">
-                          <span className="bg-[#ff6600] text-white px-3 py-1 rounded-md font-black block shadow-sm">I</span>
-                        </td>
-                        <td className="px-4 py-2">48 HORAS</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2 border-r border-slate-200 text-center">
-                          <span className="bg-[#1e6091] text-white px-3 py-1 rounded-md font-black block shadow-sm">U</span>
-                        </td>
-                        <td className="px-4 py-2">36 HORAS</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2 border-r border-slate-200 text-center">
-                          <span className="bg-[#00a8e8] text-white px-3 py-1 rounded-md font-black block shadow-sm">ZA</span>
-                        </td>
-                        <td className="px-4 py-2">72 HORAS</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2 border-r border-slate-200 text-center">
-                          <span className="bg-[#80b918] text-white px-3 py-1 rounded-md font-black block shadow-sm">A</span>
-                        </td>
-                        <td className="px-4 py-2">96 HORAS</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2 border-r border-slate-200 text-center">
-                          <span className="bg-[#fde2e4] text-slate-800 px-3 py-1 rounded-md font-black block border border-pink-200 shadow-sm">R</span>
-                        </td>
-                        <td className="px-4 py-2">REIMPRESSÃO</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2 border-r border-slate-200 text-center">
-                          <span className="bg-white text-slate-800 px-3 py-1 rounded-md font-black block border border-slate-300 shadow-sm">T</span>
-                        </td>
-                        <td className="px-4 py-2">ZONA BRANCA</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-200/80 text-slate-700 text-xs font-black uppercase">
-                      <th className="px-4 py-3 border-r border-slate-300 w-64">Coluna e Cores</th>
-                      <th className="px-4 py-3">Tipo</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200">
-                        <span className="bg-[#a0aec0] text-white px-3 py-1 rounded-md font-black block text-center shadow-sm">ENGENHARIA E ITEM</span>
-                      </td>
-                      <td className="px-4 py-2">AMOSTRA</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200">
-                        <span className="bg-[#90caf9] text-slate-900 px-3 py-1 rounded-md font-black block text-center shadow-sm">ITEM</span>
-                      </td>
-                      <td className="px-4 py-2">LOTE PILOTO</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200">
-                        <span className="bg-[#ff0000] text-white px-3 py-1 rounded-md font-black block text-center shadow-sm">ITEM</span>
-                      </td>
-                      <td className="px-4 py-2">BLOQUEADO</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200">
-                        <span className="bg-[#000000] text-white px-3 py-1 rounded-md font-black block text-center shadow-sm">ITEM</span>
-                      </td>
-                      <td className="px-4 py-2">OBSOLETO</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200">
-                        <span className="bg-[#b7e4c7] text-slate-900 px-3 py-1 rounded-md font-black block text-center shadow-sm">ENGENHARIA</span>
-                      </td>
-                      <td className="px-4 py-2">REVISADO</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200">
-                        <span className="bg-[#7c3aed] text-white px-3 py-1 rounded-md font-black block text-center shadow-sm">MÁQUINA</span>
-                      </td>
-                      <td className="px-4 py-2">SEM CADASTRO DE ACERTO</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200">
-                        <span className="bg-[#a0aec0] text-white px-3 py-1 rounded-md font-black block text-center shadow-sm">ENGENHARIA</span>
-                      </td>
-                      <td className="px-4 py-2">PEDIDO VINDO DE AMOSTRA E NÃO PRECISA DE REVISÃO</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-200/80 text-slate-700 text-xs font-black uppercase">
-                      <th className="px-4 py-3 border-r border-slate-300 w-48 text-center">Organização dos Dias</th>
-                      <th className="px-4 py-3 text-center">Ordem</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-xs font-bold text-slate-800">
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200 text-center">
-                        <span className="bg-[#fde2e4] text-slate-800 px-3 py-1 rounded-md font-black block border border-pink-200 shadow-sm">R</span>
-                      </td>
-                      <td className="px-4 py-2 text-center font-black text-base">1</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200 text-center">
-                        <span className="bg-[#1e6091] text-white px-3 py-1 rounded-md font-black block shadow-sm">U</span>
-                      </td>
-                      <td className="px-4 py-2 text-center font-black text-base">2</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200 text-center">
-                        <span className="bg-[#ff6600] text-white px-3 py-1 rounded-md font-black block shadow-sm">I</span>
-                      </td>
-                      <td className="px-4 py-2 text-center font-black text-base">3</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200 text-center">
-                        <span className="bg-[#00a8e8] text-white px-3 py-1 rounded-md font-black block shadow-sm">ZA</span>
-                      </td>
-                      <td className="px-4 py-2 text-center font-black text-base">4</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2 border-r border-slate-200 text-center">
-                        <span className="bg-[#80b918] text-white px-3 py-1 rounded-md font-black block shadow-sm">A</span>
-                      </td>
-                      <td className="px-4 py-2 text-center font-black text-base">5</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DE ESTOQUE DE SEGURANÇA */}
-      {isSafetyStockOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-5xl overflow-hidden animate-in zoom-in duration-200">
-            <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight flex items-center gap-2">
-                <span className="text-blue-600"><Icons.Shield /></span> Estoque de Segurança
-              </h2>
-              
-              <div className="flex items-center gap-2">
-                <button 
-                  onClick={handleGenerateSafetyStockPDF} 
-                  className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-2xl font-black text-xs uppercase hover:bg-emerald-700 transition-all shadow-md active:scale-95"
-                  title="Gerar Relatório PDF em A4 Paisagem"
-                >
-                  <Icons.Printer />
-                  <span>Extrair PDF</span>
+    <!-- Menu Lateral (Sidebar Drawer) -->
+    <div id="sidebar-backdrop" onclick="toggleSidebarMenu()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden transition-opacity"></div>
+    <aside id="sidebar-drawer" class="fixed top-0 left-0 h-full w-72 bg-white shadow-2xl border-r border-slate-200 z-50 transform -translate-x-full transition-transform duration-300 flex flex-col justify-between p-5">
+        <div>
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                <span class="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-blue-600"></i> Menu PCP
+                </span>
+                <button onclick="toggleSidebarMenu()" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100">
+                    <i class="fa-solid fa-xmark text-lg"></i>
                 </button>
-                <button onClick={() => { setIsSafetyStockOpen(false); handleCancelEditSafetyStock(); }} className="p-2 bg-slate-200/50 rounded-full hover:bg-slate-200 transition-colors"><Icons.X /></button>
-              </div>
+            </div>
+            <nav class="mt-5 space-y-2">
+                <button onclick="openSafetyStockModal()" class="w-full text-left px-4 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-3 shadow-sm transition-all">
+                    <i class="fa-solid fa-shield-halved text-amber-400 text-sm"></i>
+                    <span>Cadastrar Estoque de Segurança</span>
+                </button>
+                <button onclick="openGuiaAlocacaoModal()" class="w-full text-left px-4 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-3 shadow-sm transition-all">
+                    <i class="fa-solid fa-book-open text-white text-sm"></i>
+                    <span>Observação - Guia de Alocação</span>
+                </button>
+            </nav>
+        </div>
+        <div class="pt-4 border-t border-slate-100 text-[11px] font-semibold text-slate-400 text-center">
+            ALOCAÇÃO MG1 - PCP • SALVAMENTO AUTOMÁTICO
+        </div>
+    </aside>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 p-3 sm:p-5 lg:p-6 w-full space-y-6">
+        
+        <!-- Cards de Resumo Superior -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Painel Geral -->
+            <div class="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-200 shadow-xs flex flex-col justify-between relative overflow-hidden">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <span class="text-[11px] font-black text-slate-400 uppercase tracking-wider block mb-1">Painel Geral</span>
+                        <div class="flex items-baseline gap-2">
+                            <span id="total-allocations" class="text-3xl sm:text-4xl font-black text-slate-900">0</span>
+                            <span class="text-xs font-bold text-slate-500 uppercase">Alocações Planeadas</span>
+                        </div>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl shrink-0 border border-blue-100">
+                        <i class="fa-solid fa-clipboard-list"></i>
+                    </div>
+                </div>
             </div>
 
-            <div className="p-8 space-y-6">
-              {!isReadOnly && (
-                <form onSubmit={handleAddOrUpdateSafetyStock} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end">
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Cliente</label>
-                    <input 
-                      type="text" 
-                      placeholder="Cliente" 
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-xs"
-                      value={newSafetyItem.cliente}
-                      onChange={(e) => setNewSafetyItem({ ...newSafetyItem, cliente: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Item *</label>
-                    <input 
-                      type="text" 
-                      required
-                      placeholder="Ex: TR1010" 
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold uppercase text-xs"
-                      value={newSafetyItem.item}
-                      onChange={(e) => setNewSafetyItem({ ...newSafetyItem, item: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Quantidade</label>
-                    <input 
-                      type="number" 
-                      step="0.01"
-                      placeholder="Qtd" 
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-xs"
-                      value={newSafetyItem.quantidade}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const qty = parsePtBrFloat(val);
-                        const est = parsePtBrFloat(newSafetyItem.estoque);
-                        const pend = Math.max(0, qty - est);
-                        setNewSafetyItem(prev => ({
-                          ...prev,
-                          quantidade: val,
-                          pendente: pend,
-                          status: pend === 0 ? 'Em Estoque' : 'Pendente'
-                        }));
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-blue-600 uppercase mb-1 font-bold">Estoque</label>
-                    <input 
-                      type="number" 
-                      step="0.01"
-                      placeholder="Estoque" 
-                      className="w-full px-3 py-2 bg-white border-2 border-blue-200 rounded-xl font-bold text-xs focus:border-blue-500 focus:outline-none"
-                      value={newSafetyItem.estoque}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const qty = parsePtBrFloat(newSafetyItem.quantidade);
-                        const est = parsePtBrFloat(val);
-                        const pend = Math.max(0, qty - est);
-                        setNewSafetyItem(prev => ({
-                          ...prev,
-                          estoque: val,
-                          pendente: pend,
-                          status: pend === 0 ? 'Em Estoque' : 'Pendente'
-                        }));
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-amber-600 uppercase mb-1 font-bold">Pendente</label>
-                    <input 
-                      type="number" 
-                      step="0.01"
-                      placeholder="Auto" 
-                      readOnly
-                      className="w-full px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl font-black text-xs text-amber-600 cursor-not-allowed tabular-nums"
-                      value={
-                        newSafetyItem.pendente !== '' && newSafetyItem.pendente !== undefined
-                          ? newSafetyItem.pendente
-                          : Math.max(0, parsePtBrFloat(newSafetyItem.quantidade) - parsePtBrFloat(newSafetyItem.estoque))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Data Disponib.</label>
-                    <input 
-                      type="text" 
-                      placeholder="Ex: 20/08/2026" 
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-xs"
-                      value={newSafetyItem.dataDisponibilidade}
-                      onChange={(e) => setNewSafetyItem({ ...newSafetyItem, dataDisponibilidade: e.target.value })}
-                    />
-                  </div>
-                  <div className="flex gap-1">
-                    <button type="submit" className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl font-black text-xs uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md">
-                      {editingSafetyId ? 'Salvar' : 'Adicionar'}
-                    </button>
-                    {editingSafetyId && (
-                      <button 
-                        type="button" 
-                        onClick={handleCancelEditSafetyStock}
-                        className="p-2.5 bg-slate-200 text-slate-600 rounded-xl font-black text-xs uppercase hover:bg-slate-300 transition-all"
-                        title="Cancelar Edição"
-                      >
-                        <Icons.X />
-                      </button>
-                    )}
-                  </div>
-                </form>
-              )}
+            <!-- Rendimento / Eficiência -->
+            <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <span class="text-[11px] font-black text-slate-400 uppercase tracking-wider block mb-1">Rendimento</span>
+                        <h3 class="text-lg font-black text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-trend-up text-emerald-500"></i>
+                            Eficiência de Conferência
+                        </h3>
+                    </div>
+                    <span id="efficiency-rate" class="text-2xl font-black text-emerald-600 bg-emerald-50 px-3.5 py-1.5 rounded-2xl border border-emerald-100">0%</span>
+                </div>
+                <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden mt-4">
+                    <div id="progress-bar" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between items-center mt-3 text-xs font-bold text-slate-500">
+                    <span id="checked-count">0 Conferidos</span>
+                    <span id="pending-count">0 Pendentes</span>
+                </div>
+            </div>
+        </div>
 
-              <div className="max-h-[380px] overflow-y-auto border border-slate-200 rounded-2xl">
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
-                    <tr>
-                      <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400">Cliente</th>
-                      <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400">Item</th>
-                      <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400 text-center">Quantidade</th>
-                      <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400 text-center">Estoque</th>
-                      <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400 text-center">Pendente Produção</th>
-                      <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400 text-center">Data Disponibilidade</th>
-                      <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400 text-center">Status</th>
-                      {!isReadOnly && <th className="px-4 py-3 text-[10px] font-black uppercase text-slate-400 text-right">Ação</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {safetyStocks.length === 0 ? (
-                      <tr>
-                        <td colSpan="8" className="px-4 py-8 text-center text-xs text-slate-400 font-bold uppercase tracking-wider">
-                          Nenhum registro de estoque de segurança definido.
-                        </td>
-                      </tr>
-                    ) : (
-                      safetyStocks.map(stock => {
-                        const isGreen = stock.status === 'Em Estoque';
-                        const isEditingThis = editingSafetyId === stock.id;
-                        return (
-                          <tr key={stock.id} className={`hover:bg-slate-50 transition-colors ${isEditingThis ? 'bg-blue-50/60' : ''}`}>
-                            <td className="px-4 py-3 font-bold text-slate-800 text-xs">{stock.cliente || '-'}</td>
-                            <td className="px-4 py-3 font-bold text-slate-800 text-xs">{stock.item}</td>
-                            <td className="px-4 py-3 text-center font-black text-slate-600 text-xs tabular-nums">{formatQty(stock.quantidade)} kg</td>
-                            <td className="px-4 py-3 text-center font-black text-emerald-600 text-xs tabular-nums">{formatQty(stock.estoque)} kg</td>
-                            <td className="px-4 py-3 text-center font-black text-amber-600 text-xs tabular-nums">{formatQty(stock.pendente)} kg</td>
-                            <td className="px-4 py-3 text-center font-bold text-slate-600 text-xs">{stock.dataDisponibilidade || '-'}</td>
-                            <td className="px-4 py-3 text-center">
-                              <button 
-                                onClick={() => toggleSafetyStockStatus(stock.id)}
-                                disabled={isReadOnly}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider border transition-all ${isReadOnly ? 'cursor-not-allowed opacity-80' : 'active:scale-95'} ${isGreen ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm' : 'bg-amber-400 text-slate-900 border-amber-500 shadow-sm'}`}
-                              >
-                                {isGreen ? <Icons.Check /> : <Icons.Pending />}
-                                <span>{stock.status}</span>
-                              </button>
-                            </td>
-                            {!isReadOnly && (
-                              <td className="px-4 py-3 text-right">
-                                <div className="flex items-center justify-end gap-1">
-                                  <button 
-                                    onClick={() => handleEditSafetyStock(stock)} 
-                                    className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
-                                    title="Editar Estoque"
-                                  >
-                                    <Icons.Edit />
-                                  </button>
-                                  <button 
-                                    onClick={() => handleDeleteSafetyStock(stock.id)} 
-                                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
-                                    title="Remover"
-                                  >
-                                    <Icons.Trash />
-                                  </button>
-                                </div>
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
+        <!-- Barra de Ferramentas / Filtros e Ações -->
+        <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
+            
+            <!-- Pesquisa e Abas TE/TR -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
+                <div class="relative w-full sm:w-80">
+                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    </span>
+                    <input type="text" id="search-input" oninput="renderTable()" placeholder="Pesquisar..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs">
+                </div>
+                <!-- Abas TE, TF e TR -->
+                <div class="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0">
+                    <button onclick="setTabFilter('TODOS')" id="tab-todos" class="px-3.5 py-1.5 rounded-xl text-xs font-black uppercase transition-all bg-white text-slate-900 shadow-xs">Todos</button>
+                    <button onclick="setTabFilter('TE')" id="tab-te" class="px-3.5 py-1.5 rounded-xl text-xs font-black uppercase transition-all text-slate-600 hover:text-slate-900">TE</button>
+                    <button onclick="setTabFilter('TF')" id="tab-tf" class="px-3.5 py-1.5 rounded-xl text-xs font-black uppercase transition-all text-slate-600 hover:text-slate-900">TF</button>
+                    <button onclick="setTabFilter('TR')" id="tab-tr" class="px-3.5 py-1.5 rounded-xl text-xs font-black uppercase transition-all text-slate-600 hover:text-slate-900">TR</button>
+                </div>
+            </div>
+
+            <!-- Botões Principais de Ação -->
+            <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
+                <!-- Botão Incluir (Apenas aceita Excel de Alocação) -->
+                <label class="bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase px-5 py-3 rounded-2xl shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-file-excel text-sm"></i>
+                    <span>INCLUIR (EXCEL)</span>
+                    <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" onchange="handleExcelImport(event)" class="hidden">
+                </label>
+
+                <!-- Botão Inserir Estoque -->
+                <label class="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase px-5 py-3 rounded-2xl shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-boxes-stacked text-sm"></i>
+                    <span>INSERIR ESTOQUE</span>
+                    <input type="file" id="estoque-file-input" accept=".xlsx, .xls, .csv" onchange="handleEstoqueImport(event)" class="hidden">
+                </label>
+
+                <button onclick="undoAction()" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-black text-xs uppercase px-5 py-3 rounded-2xl shadow-sm transition-all flex items-center gap-2 active:scale-95">
+                    <i class="fa-solid fa-rotate-left text-sm"></i>
+                    <span>Desfazer</span>
+                </button>
+
+                <button onclick="saveData()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase px-5 py-3 rounded-2xl shadow-sm transition-all flex items-center gap-2 active:scale-95">
+                    <i class="fa-solid fa-floppy-disk text-sm"></i>
+                    <span>Salvar</span>
+                </button>
+
+                <button onclick="clearData()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-black text-xs uppercase px-5 py-3 rounded-2xl transition-all flex items-center gap-2 active:scale-95">
+                    <i class="fa-solid fa-trash-can text-sm"></i>
+                    <span>Limpar</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Barra de Ferramentas Secundária (Sequenciar, Junção, Copiar Dados) -->
+        <div class="flex flex-wrap items-center gap-3">
+            <button onclick="sequenciarGrid()" class="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase px-5 py-2.5 rounded-xl shadow-xs transition-all flex items-center gap-2">
+                <i class="fa-solid fa-arrow-down-1-9 text-xs text-amber-400"></i>
+                <span>Sequenciar</span>
+            </button>
+            <button onclick="juncionarData()" class="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase px-5 py-2.5 rounded-xl shadow-xs transition-all flex items-center gap-2">
+                <i class="fa-solid fa-object-ungroup text-xs text-blue-400"></i>
+                <span>Junção</span>
+            </button>
+            <button onclick="copiarDados()" class="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase px-5 py-2.5 rounded-xl shadow-xs transition-all flex items-center gap-2">
+                <i class="fa-solid fa-copy text-xs text-emerald-400"></i>
+                <span>Copiar Dados</span>
+            </button>
+        </div>
+
+        <!-- Tabela Principal -->
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden w-full">
+            <div class="overflow-x-auto w-full">
+                <table class="w-full text-left border-collapse min-w-[1380px]">
+                    <thead>
+                        <tr class="bg-blue-600 text-white text-xs font-black uppercase tracking-wider">
+                            <th class="py-4 px-4 border-r border-blue-500/30 text-center w-16">Seq.</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30">Máquina</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30">Item</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30">Item Final</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30">Descrição</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30 text-right">Quantidade (KG)</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30 text-center bg-amber-500 text-slate-900">OP</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30 text-center bg-amber-500 text-slate-900 w-44" id="perda-header-label">+200</th>
+                            <th class="py-4 px-4 border-r border-blue-500/30 text-center bg-amber-500 text-slate-900 w-32">Status</th>
+                            <th class="py-4 px-4 border-r border-slate-700 text-center bg-slate-900 text-white w-28">Ações</th>
+                            <th class="py-4 px-4 text-center bg-amber-400 text-slate-900 w-44">Estoque de Segurança</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-slate-100 text-xs font-semibold text-slate-800 bg-white">
+                        <!-- Preenchido via JS -->
+                    </tbody>
                 </table>
-              </div>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* MODAL PERSONALIZADO DE CONFIRMAÇÃO DE ELIMINAÇÃO */}
-      {deleteTargetId && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-sm p-8 text-center animate-in zoom-in duration-200">
-            <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6">
-              <Icons.Trash />
+            <!-- Estado Vazio -->
+            <div id="empty-state" class="hidden py-16 text-center">
+                <div class="w-16 h-16 rounded-3xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mx-auto mb-3">
+                    <i class="fa-solid fa-folder-open"></i>
+                </div>
+                <h3 class="text-sm font-black text-slate-700 uppercase">Nenhuma alocação cadastrada</h3>
+                <p class="text-xs text-slate-400 mt-1">Utilize o botão "INCLUIR (EXCEL)" para carregar os dados.</p>
             </div>
-            <h2 className="text-xl font-black text-slate-800 uppercase mb-2">Eliminar Item?</h2>
-            <p className="text-slate-500 text-sm font-medium mb-8">Esta ação irá apagar esta alocação de forma definitiva.</p>
-            <div className="flex gap-3">
-              <button onClick={() => setDeleteTargetId(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase tracking-widest">Cancelar</button>
-              <button onClick={confirmDelete} className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg">Sim, Eliminar</button>
+        </div>
+
+    </main>
+
+    <!-- Tela Cheia / Modal de Detalhes de Estoque e Logística (Duplo Clique) -->
+    <div id="fullscreen-detail-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 hidden flex flex-col w-screen h-screen p-2 sm:p-4 md:p-6 overflow-hidden">
+        <div class="bg-white rounded-3xl flex-1 flex flex-col shadow-2xl border border-slate-200 overflow-hidden w-full h-full">
+            
+            <!-- Cabeçalho Claro com Título e Cards de Resumo Solicitados -->
+            <div class="p-4 sm:p-6 border-b border-slate-200 bg-white text-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shrink-0 shadow-sm">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl shrink-0 border border-emerald-100">
+                        <i class="fa-solid fa-boxes-stacked"></i>
+                    </div>
+                    <div>
+                        <h3 id="detail-modal-title" class="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                            DETALHES DE ESTOQUE
+                        </h3>
+                        <p id="detail-modal-subtitle" class="text-xs font-bold text-slate-500 mt-0.5 uppercase tracking-wider">Item: -- | OP: -- | Máquina: --</p>
+                    </div>
+                </div>
+
+                <!-- Cards de Resumo Solicitados em Tema Claro -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-center gap-2">
+                    <div class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-2xl text-center shadow-xs">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estoque livre</span>
+                        <span id="card-est-livre" class="text-sm font-black text-emerald-600">0,00</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-2xl text-center shadow-xs">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estoque livre semi.</span>
+                        <span id="card-est-semi" class="text-sm font-black text-emerald-600">0,00</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-2xl text-center shadow-xs">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estoque QA</span>
+                        <span id="card-est-qa" class="text-sm font-black text-amber-600">0,00</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-2xl text-center shadow-xs">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estoque Bloqueado</span>
+                        <span id="card-est-bloq" class="text-sm font-black text-rose-600">0,00</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-2xl text-center shadow-xs">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Pé de máquina</span>
+                        <span id="card-est-maquina" class="text-sm font-black text-blue-600">0,00</span>
+                    </div>
+                </div>
+
+                <button onclick="closeFullscreenDetail()" class="p-2.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-all self-end lg:self-center">
+                    <i class="fa-solid fa-xmark text-2xl"></i>
+                </button>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* Modal Ajustes */}
-      {isSettingsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-sm p-8">
-            <div className="flex justify-between items-center mb-6"><h2 className="text-xl font-black text-slate-800 uppercase tracking-tight">Ajustes</h2><button onClick={() => setIsSettingsOpen(false)} className="p-2 bg-slate-100 rounded-full"><Icons.X /></button></div>
-            <div className="space-y-6">
-              <div><label className="block text-[10px] font-black text-slate-400 uppercase mb-2 tracking-widest">Valor da Perda (kg)</label><div className="relative"><input type="number" className="w-full px-6 py-4 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black focus:border-blue-500 focus:outline-none" value={lossValue} onChange={(e) => setLossValue(e.target.value)} /><span className="absolute right-6 top-1/2 -translate-y-1/2 font-black text-slate-300">kg</span></div></div>
-              <button onClick={() => setIsSettingsOpen(false)} className="w-full py-4 bg-blue-600 text-white rounded-[20px] font-black text-xs uppercase tracking-widest shadow-xl hover:bg-blue-700 transition-all">Salvar Alteração</button>
+            <!-- Conteúdo em Tabela com Rolagem Ampla e Cabeçalho Fixo (Sticky) -->
+            <div class="flex-1 overflow-auto bg-slate-100/60 p-3 sm:p-5">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-h-full flex flex-col justify-between">
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse min-w-[1700px]">
+                            <thead>
+                                <tr id="detail-table-header" class="bg-blue-600 text-white text-[11px] font-black uppercase tracking-wider sticky top-0 z-20 shadow-xs">
+                                    <th class="py-3 px-3 border-r border-blue-500/30">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Tipo de depósito</span>
+                                            <input type="text" id="filter-det-tipo" oninput="renderDetailTable()" placeholder="Filtrar..." class="w-full px-2 py-1 bg-white/10 hover:bg-white/20 focus:bg-white text-white focus:text-slate-900 rounded-lg text-[10px] font-semibold border border-blue-400/50 focus:outline-none placeholder-blue-200 transition-all">
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Produto</span>
+                                            <input type="text" id="filter-det-prod" oninput="renderDetailTable()" placeholder="Filtrar..." class="w-full px-2 py-1 bg-white/10 hover:bg-white/20 focus:bg-white text-white focus:text-slate-900 rounded-lg text-[10px] font-semibold border border-blue-400/50 focus:outline-none placeholder-blue-200 transition-all">
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Unidade comercial</span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Posição no depósito</span>
+                                            <input type="text" id="filter-det-pos" oninput="renderDetailTable()" placeholder="Filtrar..." class="w-full px-2 py-1 bg-white/10 hover:bg-white/20 focus:bg-white text-white focus:text-slate-900 rounded-lg text-[10px] font-semibold border border-blue-400/50 focus:outline-none placeholder-blue-200 transition-all">
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30 text-right">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center justify-end gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Quantidade</span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Lote</span>
+                                            <input type="text" id="filter-det-lote" oninput="renderDetailTable()" placeholder="Filtrar..." class="w-full px-2 py-1 bg-white/10 hover:bg-white/20 focus:bg-white text-white focus:text-slate-900 rounded-lg text-[10px] font-semibold border border-blue-400/50 focus:outline-none placeholder-blue-200 transition-all">
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Denominação do tipo de estoque</span>
+                                            <input type="text" id="filter-det-den" oninput="renderDetailTable()" placeholder="Filtrar..." class="w-full px-2 py-1 bg-white/10 hover:bg-white/20 focus:bg-white text-white focus:text-slate-900 rounded-lg text-[10px] font-semibold border border-blue-400/50 focus:outline-none placeholder-blue-200 transition-all">
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Descrição breve do produto</span>
+                                            <input type="text" id="filter-det-desc" oninput="renderDetailTable()" placeholder="Filtrar..." class="w-full px-2 py-1 bg-white/10 hover:bg-white/20 focus:bg-white text-white focus:text-slate-900 rounded-lg text-[10px] font-semibold border border-blue-400/50 focus:outline-none placeholder-blue-200 transition-all">
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30 text-center">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center justify-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Data EM</span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30 text-center">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center justify-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Tipo ID verificação</span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30 text-center">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center justify-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Contr.qualid.</span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30 text-center">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center justify-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Hr.entr.mercadorias</span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 border-r border-blue-500/30 text-center">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center justify-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> Data do vencimento</span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3 px-3 text-center">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="flex items-center justify-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-filter text-[10px] opacity-80"></i> UMB</span>
+                                        </div>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody id="detail-table-body" class="divide-y divide-slate-100 text-xs font-semibold text-slate-800 bg-white">
+                                <!-- Linhas dinâmicas inseridas via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Rodapé com Auto-Soma Fixo na Coluna Quantidade -->
+                    <div class="bg-slate-50 border-t-2 border-slate-200 sticky bottom-0 z-20">
+                        <table class="w-full text-left border-collapse min-w-[1700px]">
+                            <tfoot id="detail-table-footer" class="text-xs font-black text-slate-900">
+                                <!-- Preenchido dinamicamente -->
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* Modal Confirmação Limpar */}
-      {isClearModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-sm p-8 text-center">
-            <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6"><Icons.Alert /></div>
-            <h2 className="text-xl font-black text-slate-800 uppercase mb-2">Limpar Tudo?</h2>
-            <p className="text-slate-500 text-sm font-medium mb-8">Apagar todos os dados locais e também os salvos na nuvem? Esta ação não pode ser desfeita.</p>
-            <div className="flex gap-3"><button onClick={() => setIsClearModalOpen(false)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase tracking-widest">Cancelar</button><button onClick={handleClearAll} className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg">Sim, Limpar</button></div>
-          </div>
+            <!-- Rodapé da Janela Modal -->
+            <div class="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-3 shrink-0">
+                <span id="detail-modal-count" class="text-xs font-extrabold text-slate-500 uppercase tracking-wider">0 REGISTROS ENCONTRADOS EM ESTOQUE</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="clearDetailFilters()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold uppercase py-2.5 px-4 rounded-xl transition-all shadow-xs flex items-center gap-2">
+                        <i class="fa-solid fa-filter-circle-xmark"></i>
+                        <span>Limpar Filtros</span>
+                    </button>
+                    <button onclick="closeFullscreenDetail()" class="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase px-8 py-2.5 rounded-xl shadow-md transition-all active:scale-95">Fechar Detalhes</button>
+                </div>
+            </div>
         </div>
-      )}
-
-      {/* Modal Cadastro/Edição */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto py-20">
-          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in">
-            <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50"><h2 className="text-lg font-black text-slate-800 uppercase tracking-tight">{isQtyOnlyMode ? 'Ajustar Peso' : (editingId ? 'Editar Alocação' : 'Nova Alocação')}</h2><button onClick={() => setIsModalOpen(false)} className="p-2 bg-slate-200/50 rounded-full"><Icons.X /></button></div>
-            <form onSubmit={handleSave} className="p-8 space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                {isQtyOnlyMode ? (
-                  <div className="col-span-2 text-center"><label className="block text-[10px] font-black text-blue-600 uppercase mb-3 tracking-widest">Quantidade Atual (kg)</label><input required type="number" step="0.01" className="w-full px-6 py-8 text-4xl font-black border-2 border-blue-100 rounded-[28px] outline-none focus:border-blue-500 text-center tabular-nums bg-slate-50" value={formData.quantidade} onChange={(e) => setFormData({...formData, quantidade: e.target.value})} autoFocus /></div>
-                ) : (
-                  <>
-                    <div className="col-span-1"><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Seq.</label><input type="number" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl" value={formData.sequencia} onChange={(e) => setFormData({...formData, sequencia: e.target.value})} /></div>
-                    <div className="col-span-1"><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Máquina</label><input required type="text" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl" value={formData.maquina} onChange={(e) => setFormData({...formData, maquina: e.target.value})} /></div>
-                    <div><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Item</label><input required type="text" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl" value={formData.item} onChange={(e) => setFormData({...formData, item: e.target.value})} /></div>
-                    <div><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Item Final</label><input type="text" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl" value={formData.itemFinal} onChange={(e) => setFormData({...formData, itemFinal: e.target.value})} placeholder="(Opcional)" /></div>
-                    <div className="col-span-2"><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Descrição</label><textarea className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl h-24 resize-none" value={formData.descricao} onChange={(e) => setFormData({...formData, descricao: e.target.value})}></textarea></div>
-                    <div><label className="block text-[10px] font-black text-blue-500 uppercase mb-2 font-black">Qtd (kg)</label><input required type="number" step="0.01" className="w-full px-4 py-3 bg-slate-50 border border-blue-200 rounded-xl font-bold" value={formData.quantidade} onChange={(e) => setFormData({...formData, quantidade: e.target.value})} /></div>
-                    <div><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">OP</label><input required type="text" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl" value={formData.ordemProducao} onChange={(e) => setFormData({...formData, ordemProducao: e.target.value})} /></div>
-                  </>
-                )}
-              </div>
-              <div className="pt-4 flex gap-4"><button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-4 border-2 border-slate-100 text-slate-400 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-50 transition-all">Cancelar</button><button type="submit" className="flex-1 py-4 bg-slate-800 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl hover:bg-slate-900 transition-all">Salvar</button></div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
-  );
-};
 
-export default App;
+    <!-- Modal de Cadastro de Estoque de Segurança -->
+    <div id="safety-stock-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <!-- Cabeçalho -->
+            <div class="p-5 bg-slate-950 text-white flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black uppercase tracking-tight">Cadastro de Estoque de Segurança</h3>
+                        <p class="text-[11px] text-slate-400 font-semibold">Gerencie o saldo mínimo por cliente e item</p>
+                    </div>
+                </div>
+                <button onclick="closeSafetyStockModal()" class="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Formulário de Cadastro / Edição -->
+            <form onsubmit="handleSafetyStockSubmit(event)" class="p-5 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <input type="hidden" id="safety-edit-id" value="">
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Cliente</label>
+                    <input type="text" id="safety-input-cliente" required placeholder="Ex: FEMSA / AMBEV" class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Item</label>
+                    <input type="text" id="safety-input-item" required placeholder="Ex: te1010" class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Quantidade (KG)</label>
+                    <input type="number" step="0.01" id="safety-input-qtd" required placeholder="0,00" class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+                <div class="flex gap-2">
+                    <button type="submit" id="safety-submit-btn" class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase py-2.5 px-4 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Salvar</span>
+                    </button>
+                    <button type="button" id="safety-cancel-edit-btn" onclick="resetSafetyForm()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-xs uppercase py-2.5 px-3 rounded-xl transition-all" title="Cancelar Edição">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </form>
+
+            <!-- Tabela de Itens Cadastrados -->
+            <div class="flex-1 overflow-y-auto p-5">
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-900 text-white text-[11px] font-black uppercase tracking-wider">
+                                <th class="py-3 px-4 border-r border-slate-800">Cliente</th>
+                                <th class="py-3 px-4 border-r border-slate-800">Item</th>
+                                <th class="py-3 px-4 border-r border-slate-800 text-right">Quantidade (KG)</th>
+                                <th class="py-3 px-4 text-center w-28">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="safety-stock-tbody" class="divide-y divide-slate-100 text-xs font-semibold text-slate-800 bg-white">
+                            <!-- Preenchido via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Rodapé -->
+            <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <span class="text-[11px] font-bold text-slate-500">Os dados ficam salvos automaticamente na nuvem e no navegador.</span>
+                <button onclick="closeSafetyStockModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase px-6 py-2.5 rounded-xl transition-all">Concluir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Edição de Alocação -->
+    <div id="allocation-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-5 bg-slate-900 text-white flex items-center justify-between">
+                <h3 id="modal-title" class="text-sm font-black uppercase tracking-wider flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-blue-400"></i> EDITAR ALOCAÇÃO
+                </h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="handleFormSubmit(event)" class="p-5 space-y-4">
+                <input type="hidden" id="edit-row-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Máquina</label>
+                        <input type="text" id="input-maquina" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Item</label>
+                        <input type="text" id="input-item" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Item Final</label>
+                        <input type="text" id="input-item-final" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">OP</label>
+                        <input type="text" id="input-op" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Descrição</label>
+                    <input type="text" id="input-descricao" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Quantidade (KG)</label>
+                        <input type="number" step="0.01" id="input-quantidade" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Perda</label>
+                        <input type="number" step="0.01" id="input-perda" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold uppercase">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-black uppercase">Salvar Alterações</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal de Configurações (+200) -->
+    <div id="settings-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-5 bg-slate-900 text-white flex items-center justify-between">
+                <h3 class="text-sm font-black uppercase tracking-wider flex items-center gap-2">
+                    <i class="fa-solid fa-gear text-amber-400"></i> Configurações
+                </h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label class="block text-[11px] font-black text-slate-600 uppercase mb-1.5">Valor do Botão de Incremento (KG)</label>
+                    <input type="number" step="0.01" id="input-increment-value" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-black">
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold uppercase">Cancelar</button>
+                    <button onclick="saveSettings()" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-black uppercase">Salvar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Observação - Guia de Alocação -->
+    <div id="guia-alocacao-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-2 sm:p-4">
+        <div class="bg-white rounded-3xl max-w-6xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[94vh]">
+            <!-- Cabeçalho -->
+            <div class="p-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-book-open"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black uppercase tracking-tight">Observação - Guia de Alocação</h3>
+                        <p class="text-[11px] text-slate-400 font-semibold">Regras de dias, códigos de cores, status de colunas e prioridades</p>
+                    </div>
+                </div>
+                <button onclick="closeGuiaAlocacaoModal()" class="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Conteúdo Rolável com as 4 Tabelas das Imagens + Notas Extras -->
+            <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 bg-slate-50/50">
+                
+                <!-- Linha 1: Dia da Semana / Alocação + Cores / Tipo -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                    
+                    <!-- Tabela 1: Dia da Semana | Alocação -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-200/80 text-slate-700 font-black uppercase tracking-wider border-b border-slate-200">
+                                    <th class="py-3.5 px-4 border-r border-slate-200 w-1/2">Dia da Semana</th>
+                                    <th class="py-3.5 px-4 w-1/2">Alocação</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 font-extrabold text-slate-800">
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-3.5 px-4 border-r border-slate-200">SEGUNDA</td>
+                                    <td class="py-3.5 px-4">QUI</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-3.5 px-4 border-r border-slate-200">TERÇA</td>
+                                    <td class="py-3.5 px-4">SEX</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-3.5 px-4 border-r border-slate-200">QUARTA</td>
+                                    <td class="py-3.5 px-4">SAB - DOM</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-3.5 px-4 border-r border-slate-200">QUINTA</td>
+                                    <td class="py-3.5 px-4">SEG</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-3.5 px-4 border-r border-slate-200">SEXTA</td>
+                                    <td class="py-3.5 px-4">TER - QUA</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Tabela 2: Cores | Tipo -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-200/80 text-slate-700 font-black uppercase tracking-wider border-b border-slate-200">
+                                    <th class="py-3.5 px-4 border-r border-slate-200 text-center w-36">Cores</th>
+                                    <th class="py-3.5 px-4">Tipo</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 font-extrabold text-slate-800">
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                        <span class="inline-block w-24 py-1 rounded-lg bg-[#ff0000] text-white font-black text-center shadow-2xs">C</span>
+                                    </td>
+                                    <td class="py-2.5 px-4">CANCELADO</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                        <span class="inline-block w-24 py-1 rounded-lg bg-[#ff6600] text-white font-black text-center shadow-2xs">I</span>
+                                    </td>
+                                    <td class="py-2.5 px-4">48 HORAS</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                        <span class="inline-block w-24 py-1 rounded-lg bg-[#1c598a] text-white font-black text-center shadow-2xs">U</span>
+                                    </td>
+                                    <td class="py-2.5 px-4">36 HORAS</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                        <span class="inline-block w-24 py-1 rounded-lg bg-[#00a8f3] text-white font-black text-center shadow-2xs">ZA</span>
+                                    </td>
+                                    <td class="py-2.5 px-4">72 HORAS</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                        <span class="inline-block w-24 py-1 rounded-lg bg-[#7ac11c] text-white font-black text-center shadow-2xs">A</span>
+                                    </td>
+                                    <td class="py-2.5 px-4">96 HORAS</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                        <span class="inline-block w-24 py-1 rounded-lg bg-[#fce4ec] text-slate-900 border border-pink-200 font-black text-center shadow-2xs">R</span>
+                                    </td>
+                                    <td class="py-2.5 px-4">REIMPRESSÃO</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                        <span class="inline-block w-24 py-1 rounded-lg bg-white text-slate-900 border border-slate-300 font-black text-center shadow-2xs">T</span>
+                                    </td>
+                                    <td class="py-2.5 px-4">ZONA BRANCA</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Linha 2: Coluna e Cores | Tipo -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-200/80 text-slate-700 font-black uppercase tracking-wider border-b border-slate-200">
+                                <th class="py-3.5 px-4 border-r border-slate-200 w-72">Coluna e Cores</th>
+                                <th class="py-3.5 px-4">Tipo</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 font-extrabold text-slate-800">
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200">
+                                    <span class="inline-block w-full py-1.5 px-3 rounded-lg bg-[#9eaec3] text-white font-black text-center text-[11px] uppercase">ENGENHARIA E ITEM</span>
+                                </td>
+                                <td class="py-2.5 px-4">AMOSTRA</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200">
+                                    <span class="inline-block w-full py-1.5 px-3 rounded-lg bg-[#8cc8ff] text-slate-900 font-black text-center text-[11px] uppercase">ITEM</span>
+                                </td>
+                                <td class="py-2.5 px-4">LOTE PILOTO</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200">
+                                    <span class="inline-block w-full py-1.5 px-3 rounded-lg bg-[#ff0000] text-white font-black text-center text-[11px] uppercase">ITEM</span>
+                                </td>
+                                <td class="py-2.5 px-4">BLOQUEADO</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200">
+                                    <span class="inline-block w-full py-1.5 px-3 rounded-lg bg-black text-white font-black text-center text-[11px] uppercase">ITEM</span>
+                                </td>
+                                <td class="py-2.5 px-4">OBSOLETO</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200">
+                                    <span class="inline-block w-full py-1.5 px-3 rounded-lg bg-[#b7e4c7] text-slate-900 font-black text-center text-[11px] uppercase">ENGENHARIA</span>
+                                </td>
+                                <td class="py-2.5 px-4">REVISADO</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200">
+                                    <span class="inline-block w-full py-1.5 px-3 rounded-lg bg-[#7c3aed] text-white font-black text-center text-[11px] uppercase">MÁQUINA</span>
+                                </td>
+                                <td class="py-2.5 px-4">SEM CADASTRO DE ACERTO</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200">
+                                    <span class="inline-block w-full py-1.5 px-3 rounded-lg bg-[#9eaec3] text-white font-black text-center text-[11px] uppercase">ENGENHARIA</span>
+                                </td>
+                                <td class="py-2.5 px-4">PEDIDO VINDO DE AMOSTRA E NÃO PRECISA DE REVISÃO</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Linha 3: Organização dos Dias | Ordem -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-200/80 text-slate-700 font-black uppercase tracking-wider border-b border-slate-200">
+                                <th class="py-3.5 px-4 border-r border-slate-200 text-center w-56">Organização dos Dias</th>
+                                <th class="py-3.5 px-4 text-center">Ordem</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 font-extrabold text-slate-800">
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                    <span class="inline-block w-36 py-1.5 rounded-lg bg-[#fce4ec] text-slate-900 border border-pink-200 font-black text-center">R</span>
+                                </td>
+                                <td class="py-2.5 px-4 text-center text-sm font-black">1</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                    <span class="inline-block w-36 py-1.5 rounded-lg bg-[#1c598a] text-white font-black text-center">U</span>
+                                </td>
+                                <td class="py-2.5 px-4 text-center text-sm font-black">2</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                    <span class="inline-block w-36 py-1.5 rounded-lg bg-[#ff6600] text-white font-black text-center">I</span>
+                                </td>
+                                <td class="py-2.5 px-4 text-center text-sm font-black">3</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                    <span class="inline-block w-36 py-1.5 rounded-lg bg-[#00a8f3] text-white font-black text-center">ZA</span>
+                                </td>
+                                <td class="py-2.5 px-4 text-center text-sm font-black">4</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-4 border-r border-slate-200 text-center">
+                                    <span class="inline-block w-36 py-1.5 rounded-lg bg-[#7ac11c] text-white font-black text-center">A</span>
+                                </td>
+                                <td class="py-2.5 px-4 text-center text-sm font-black">5</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Observações Adicionais Editáveis (Salvas Sempre) -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                            <i class="fa-solid fa-note-sticky text-amber-500"></i> Anotações Complementares do PCP (Salvas Automaticamente)
+                        </label>
+                        <span id="guia-saved-badge" class="text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200">
+                            <i class="fa-solid fa-check mr-1"></i>Salvo
+                        </span>
+                    </div>
+                    <textarea id="guia-extra-notes" oninput="saveGuiaExtraNotes()" rows="3" placeholder="Digite aqui observações adicionais importantes da equipe PCP..." class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+
+            </div>
+
+            <!-- Rodapé -->
+            <div class="p-4 bg-white border-t border-slate-200 flex justify-between items-center shrink-0">
+                <span class="text-[11px] font-bold text-slate-500">Todas as regras e observações ficam salvas permanentemente.</span>
+                <button onclick="closeGuiaAlocacaoModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase px-6 py-2.5 rounded-xl transition-all">Fechar Guia</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-slate-700 translate-y-20 opacity-0 transition-all duration-300 z-50 pointer-events-none">
+        <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toast-msg" class="text-xs font-bold uppercase tracking-wider">Ação realizada com sucesso</span>
+    </div>
+
+    <!-- Firebase SDK (Modular v10) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCtZG8GZS4CTdiFJQJQgnen8rGxtUvNMLs",
+            authDomain: "dados-pcp.firebaseapp.com",
+            projectId: "dados-pcp",
+            storageBucket: "dados-pcp.firebasestorage.app",
+            messagingSenderId: "674776626674",
+            appId: "1:674776626674:web:c582e4736a136d8777e76b",
+            measurementId: "G-9RM5EFDD1S"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const DOC_REF = doc(db, "pcp_mg1", "estado_principal");
+        let cloudReady = false;
+        let isApplyingCloudState = false;
+        let syncDebounceTimer = null;
+
+        function setSyncBadge(statusText, mode = "local") {
+            const badge = document.getElementById("sync-status-badge");
+            const textEl = document.getElementById("sync-status-text");
+            if (!badge || !textEl) return;
+
+            badge.classList.remove("hidden");
+            textEl.innerText = statusText;
+
+            if (mode === "cloud") {
+                badge.className = "inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200";
+            } else if (mode === "syncing") {
+                badge.className = "inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200";
+            } else {
+                badge.className = "inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200";
+            }
+        }
+
+        window.syncToFirebaseNow = async function () {
+            if (!cloudReady || isApplyingCloudState) return;
+            setSyncBadge("Sincronizando...", "syncing");
+            try {
+                await setDoc(DOC_REF, {
+                    allocations: window.allocations || [],
+                    safetyStocks: window.safetyStocks || [],
+                    incrementStep: window.incrementStep || 200,
+                    guiaExtraNotes: window.guiaExtraNotes || "",
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+                setSyncBadge("Firebase Ativo", "cloud");
+            } catch (err) {
+                console.error("Erro ao salvar no Firebase:", err);
+                setSyncBadge("Salvo Local", "local");
+            }
+        };
+
+        window.scheduleCloudSync = function () {
+            if (!cloudReady || isApplyingCloudState) return;
+            setSyncBadge("Pendente...", "syncing");
+            clearTimeout(syncDebounceTimer);
+            syncDebounceTimer = setTimeout(() => {
+                window.syncToFirebaseNow();
+            }, 600);
+        };
+
+        async function loadFromFirebase() {
+            try {
+                const snap = await getDoc(DOC_REF);
+                if (snap.exists()) {
+                    const data = snap.data();
+                    isApplyingCloudState = true;
+
+                    if (Array.isArray(data.allocations)) {
+                        window.allocations = data.allocations;
+                    }
+                    if (Array.isArray(data.safetyStocks)) {
+                        window.safetyStocks = data.safetyStocks;
+                    }
+                    if (typeof data.incrementStep === "number" && !isNaN(data.incrementStep)) {
+                        window.incrementStep = data.incrementStep;
+                        const label = document.getElementById("perda-header-label");
+                        if (label) label.innerText = `+${window.incrementStep}`;
+                    }
+                    if (typeof data.guiaExtraNotes === "string") {
+                        window.guiaExtraNotes = data.guiaExtraNotes;
+                    }
+
+                    window.persistLocalOnly();
+                    window.renderTable();
+                    isApplyingCloudState = false;
+                } else {
+                    await window.syncToFirebaseNow();
+                }
+                setSyncBadge("Firebase Ativo", "cloud");
+            } catch (err) {
+                console.error("Erro ao ler Firebase:", err);
+                setSyncBadge("Salvo Local", "local");
+            }
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                cloudReady = true;
+                await loadFromFirebase();
+            }
+        });
+
+        signInAnonymously(auth).catch((err) => {
+            console.warn("Auth anônimo não ativo ou sem rede; usando localStorage.", err);
+            setSyncBadge("Salvo Local", "local");
+        });
+    </script>
+
+    <script>
+        // Chaves de Persistência Permanente
+        const STORAGE_KEY_ALLOCATIONS = 'mg1_pcp_allocations_v1';
+        const STORAGE_KEY_SAFETY = 'mg1_pcp_safety_stock_v1';
+        const STORAGE_KEY_STEP = 'mg1_pcp_increment_step_v1';
+        const STORAGE_KEY_GUIA_NOTES = 'mg1_pcp_guia_alocacao_notes_v1';
+        const STORAGE_KEY_GUIA_DATA = 'mg1_pcp_guia_alocacao_data_v1';
+
+        // Estado da aplicação (exposto em window para integração com Firebase)
+        let isEditMode = true;
+        window.incrementStep = 200;
+        let currentTabFilter = 'TODOS';
+        let historyStack = [];
+        let currentDetailRowId = null;
+        window.guiaExtraNotes = '';
+        window.allocations = [];
+        window.safetyStocks = [];
+
+        const guiaDefaultRules = {
+            dias: [
+                { dia: 'SEGUNDA', alocacao: 'QUI' },
+                { dia: 'TERÇA', alocacao: 'SEX' },
+                { dia: 'QUARTA', alocacao: 'SAB - DOM' },
+                { dia: 'QUINTA', alocacao: 'SEG' },
+                { dia: 'SEXTA', alocacao: 'TER - QUA' }
+            ],
+            cores: [
+                { codigo: 'C', tipo: 'CANCELADO' },
+                { codigo: 'I', tipo: '48 HORAS' },
+                { codigo: 'U', tipo: '36 HORAS' },
+                { codigo: 'ZA', tipo: '72 HORAS' },
+                { codigo: 'A', tipo: '96 HORAS' },
+                { codigo: 'R', tipo: 'REIMPRESSÃO' },
+                { codigo: 'T', tipo: 'ZONA BRANCA' }
+            ],
+            colunas: [
+                { coluna: 'ENGENHARIA E ITEM', tipo: 'AMOSTRA' },
+                { coluna: 'ITEM', tipo: 'LOTE PILOTO' },
+                { coluna: 'ITEM', tipo: 'BLOQUEADO' },
+                { coluna: 'ITEM', tipo: 'OBSOLETO' },
+                { coluna: 'ENGENHARIA', tipo: 'REVISADO' },
+                { coluna: 'MÁQUINA', tipo: 'SEM CADASTRO DE ACERTO' },
+                { coluna: 'ENGENHARIA', tipo: 'PEDIDO VINDO DE AMOSTRA E NÃO PRECISA DE REVISÃO' }
+            ],
+            ordem: [
+                { codigo: 'R', ordem: 1 },
+                { codigo: 'U', ordem: 2 },
+                { codigo: 'I', ordem: 3 },
+                { codigo: 'ZA', ordem: 4 },
+                { codigo: 'A', ordem: 5 }
+            ]
+        };
+
+        function loadState() {
+            try {
+                const savedAllocations = localStorage.getItem(STORAGE_KEY_ALLOCATIONS);
+                if (savedAllocations) {
+                    window.allocations = JSON.parse(savedAllocations);
+                }
+                const savedSafety = localStorage.getItem(STORAGE_KEY_SAFETY);
+                if (savedSafety) {
+                    window.safetyStocks = JSON.parse(savedSafety);
+                }
+                const savedStep = localStorage.getItem(STORAGE_KEY_STEP);
+                if (savedStep !== null && !isNaN(parseFloat(savedStep))) {
+                    window.incrementStep = parseFloat(savedStep);
+                    const label = document.getElementById('perda-header-label');
+                    if (label) label.innerText = `+${window.incrementStep}`;
+                }
+                const savedGuiaNotes = localStorage.getItem(STORAGE_KEY_GUIA_NOTES);
+                if (savedGuiaNotes !== null) {
+                    window.guiaExtraNotes = savedGuiaNotes;
+                }
+                if (!localStorage.getItem(STORAGE_KEY_GUIA_DATA)) {
+                    localStorage.setItem(STORAGE_KEY_GUIA_DATA, JSON.stringify(guiaDefaultRules));
+                }
+            } catch (e) {
+                console.error("Erro ao carregar estado salvo:", e);
+            }
+        }
+
+        function persistLocalOnly() {
+            try {
+                localStorage.setItem(STORAGE_KEY_ALLOCATIONS, JSON.stringify(window.allocations));
+                localStorage.setItem(STORAGE_KEY_SAFETY, JSON.stringify(window.safetyStocks));
+                localStorage.setItem(STORAGE_KEY_STEP, String(window.incrementStep));
+                localStorage.setItem(STORAGE_KEY_GUIA_NOTES, window.guiaExtraNotes);
+                localStorage.setItem(STORAGE_KEY_GUIA_DATA, JSON.stringify(guiaDefaultRules));
+            } catch (e) {
+                console.error("Erro ao salvar estado local:", e);
+            }
+        }
+        window.persistLocalOnly = persistLocalOnly;
+
+        function persistState() {
+            persistLocalOnly();
+            if (typeof window.scheduleCloudSync === 'function') {
+                window.scheduleCloudSync();
+            }
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const text = document.getElementById('toast-msg');
+            if (!toast || !text) return;
+
+            text.innerText = msg;
+            if (icon) {
+                icon.className = type === 'error'
+                    ? 'fa-solid fa-circle-exclamation text-rose-400'
+                    : type === 'warning'
+                    ? 'fa-solid fa-triangle-exclamation text-amber-400'
+                    : 'fa-solid fa-circle-check text-emerald-400';
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(window.__toastTimeout);
+            window.__toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function formatNumber(val) {
+            const num = parseFloat(val);
+            if (isNaN(num)) return '0,00';
+            return num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function parseDecimal(val) {
+            if (typeof val === 'number') return val;
+            if (!val) return 0;
+            const str = String(val).trim().replace(/\./g, '').replace(',', '.');
+            const num = parseFloat(str);
+            return isNaN(num) ? 0 : num;
+        }
+
+        function toggleSidebarMenu() {
+            const drawer = document.getElementById('sidebar-drawer');
+            const backdrop = document.getElementById('sidebar-backdrop');
+            if (!drawer || !backdrop) return;
+
+            const isClosed = drawer.classList.contains('-translate-x-full');
+            if (isClosed) {
+                drawer.classList.remove('-translate-x-full');
+                backdrop.classList.remove('hidden');
+            } else {
+                drawer.classList.add('-translate-x-full');
+                backdrop.classList.add('hidden');
+            }
+        }
+
+        function toggleEditMode() {
+            isEditMode = !isEditMode;
+            const icon = document.getElementById('edit-mode-icon');
+            const text = document.getElementById('edit-mode-text');
+            if (icon && text) {
+                if (isEditMode) {
+                    icon.className = 'fa-solid fa-lock-open text-sm text-emerald-400';
+                    text.innerText = 'MODO EDIÇÃO (ATIVO)';
+                } else {
+                    icon.className = 'fa-solid fa-lock text-sm text-rose-400';
+                    text.innerText = 'MODO LEITURA';
+                }
+            }
+            renderTable();
+        }
+
+        function setTabFilter(tab) {
+            currentTabFilter = tab;
+            ['TODOS', 'TE', 'TF', 'TR'].forEach(t => {
+                const btn = document.getElementById(`tab-${t.toLowerCase()}`);
+                if (!btn) return;
+                if (t === tab) {
+                    btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black uppercase transition-all bg-white text-slate-900 shadow-xs';
+                } else {
+                    btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black uppercase transition-all text-slate-600 hover:text-slate-900';
+                }
+            });
+            renderTable();
+        }
+
+        function saveHistory() {
+            historyStack.push(JSON.stringify(window.allocations));
+            if (historyStack.length > 30) historyStack.shift();
+        }
+
+        function undoAction() {
+            if (historyStack.length === 0) {
+                showToast('Nada para desfazer', 'warning');
+                return;
+            }
+            window.allocations = JSON.parse(historyStack.pop());
+            persistState();
+            renderTable();
+            showToast('Última ação desfeita');
+        }
+
+        async function saveData() {
+            persistLocalOnly();
+            if (typeof window.syncToFirebaseNow === 'function') {
+                await window.syncToFirebaseNow();
+            }
+            showToast('Dados salvos com sucesso!');
+        }
+
+        function clearData() {
+            saveHistory();
+            window.allocations = [];
+            persistState();
+            renderTable();
+            showToast('Todos os dados da tabela foram limpos');
+        }
+
+        function getSafetyStockByItem(itemCode) {
+            if (!itemCode) return 0;
+            const cleanItem = String(itemCode).trim().toLowerCase();
+            const matches = window.safetyStocks.filter(s => String(s.item || '').trim().toLowerCase() === cleanItem);
+            return matches.reduce((sum, s) => sum + (parseFloat(s.quantidade) || 0), 0);
+        }
+
+        function formatMachinePrefix(maquina) {
+            const raw = String(maquina || '').trim();
+            if (!raw) return '';
+            const numMatch = raw.match(/\d+/);
+            if (!numMatch) return raw.toUpperCase();
+            const numStr = numMatch[0];
+            const ffsMachines = ['1007', '1008', '1012', '1031'];
+            if (ffsMachines.includes(numStr)) {
+                return `FFS${numStr}`;
+            }
+            return `EXT${numStr}`;
+        }
+
+        function sequenciarGrid() {
+            if (window.allocations.length === 0) {
+                showToast('Adicione itens antes de sequenciar', 'warning');
+                return;
+            }
+            saveHistory();
+            let currentSeq = 0;
+            let lastItem = null;
+
+            window.allocations = window.allocations.map(row => {
+                const itemNorm = String(row.item || '').trim().toLowerCase();
+                if (itemNorm !== lastItem) {
+                    currentSeq += 1;
+                    lastItem = itemNorm;
+                }
+                return {
+                    ...row,
+                    seq: currentSeq,
+                    maquina: formatMachinePrefix(row.maquina)
+                };
+            });
+
+            persistState();
+            renderTable();
+            showToast('Sequenciamento e prefixos de máquinas aplicados!');
+        }
+
+        function juncionarData() {
+            if (window.allocations.length === 0) {
+                showToast('Nenhum dado para juntar', 'warning');
+                return;
+            }
+            saveHistory();
+            const merged = [];
+            const mapBySeq = new Map();
+
+            window.allocations.forEach(row => {
+                const key = row.seq !== '' && row.seq !== null && row.seq !== undefined
+                    ? `SEQ_${row.seq}_${String(row.item || '').trim().toLowerCase()}`
+                    : `UNIQ_${row.id}`;
+
+                if (row.seq !== '' && row.seq !== null && row.seq !== undefined && mapBySeq.has(key)) {
+                    const existing = mapBySeq.get(key);
+                    existing.quantidade = (parseFloat(existing.quantidade) || 0) + (parseFloat(row.quantidade) || 0);
+                    existing.perda = (parseFloat(existing.perda) || 0) + (parseFloat(row.perda) || 0);
+                    existing.perdaCount = (parseInt(existing.perdaCount, 10) || 0) + (parseInt(row.perdaCount, 10) || 0);
+
+                    const trSet = new Set();
+                    const addItems = (val) => {
+                        if (!val) return;
+                        String(val).split(/[,;/\s]+/).forEach(part => {
+                            const clean = part.trim().toUpperCase();
+                            if (clean && clean !== '-') trSet.add(clean);
+                        });
+                    };
+                    addItems(existing.itemFinal);
+                    addItems(row.itemFinal);
+                    existing.itemFinal = trSet.size > 0 ? Array.from(trSet).join(' / ') : '';
+
+                    if (Array.isArray(row.estoqueDetalhes) && row.estoqueDetalhes.length > 0) {
+                        existing.estoqueDetalhes = [...(existing.estoqueDetalhes || []), ...row.estoqueDetalhes];
+                    }
+                } else {
+                    const clone = { ...row, estoqueDetalhes: [...(row.estoqueDetalhes || [])] };
+                    mapBySeq.set(key, clone);
+                    merged.push(clone);
+                }
+            });
+
+            window.allocations = merged;
+            persistState();
+            renderTable();
+            showToast('Junção concluída mantendo a primeira OP!');
+        }
+
+        function copiarDados() {
+            const conferidos = window.allocations.filter(r => r.conferido);
+            if (conferidos.length === 0) {
+                showToast('Nenhum item marcado como CONFERIDO para copiar', 'warning');
+                return;
+            }
+
+            const lines = conferidos.map(r => {
+                return [
+                    r.maquina || '',
+                    r.item || '',
+                    r.itemFinal || '',
+                    r.descricao || '',
+                    formatNumber(r.quantidade),
+                    r.op || ''
+                ].join('\t');
+            });
+
+            const textToCopy = lines.join('\n');
+            const textarea = document.createElement('textarea');
+            textarea.value = textToCopy;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(`${conferidos.length} linha(s) conferida(s) copiada(s)!`);
+            } catch (err) {
+                showToast('Erro ao copiar dados', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function addPerdaIncrement(id) {
+            if (!isEditMode) {
+                showToast('Ative o Modo Edição para alterar', 'warning');
+                return;
+            }
+            saveHistory();
+            const row = window.allocations.find(r => r.id === id);
+            if (row) {
+                row.quantidade = (parseFloat(row.quantidade) || 0) + window.incrementStep;
+                row.perda = (parseFloat(row.perda) || 0) + window.incrementStep;
+                row.perdaCount = (parseInt(row.perdaCount, 10) || 0) + 1;
+                persistState();
+                renderTable();
+                showToast(`+${window.incrementStep} KG adicionado ao item ${row.item}`);
+            }
+        }
+
+        function resetPerdaIncrement(id) {
+            if (!isEditMode) {
+                showToast('Ative o Modo Edição para alterar', 'warning');
+                return;
+            }
+            const row = window.allocations.find(r => r.id === id);
+            if (!row) return;
+            const addedAmount = parseFloat(row.perda) || 0;
+            const addedCount = parseInt(row.perdaCount, 10) || 0;
+            if (addedAmount === 0 && addedCount === 0) return;
+
+            saveHistory();
+            row.quantidade = Math.max(0, (parseFloat(row.quantidade) || 0) - addedAmount);
+            row.perda = 0;
+            row.perdaCount = 0;
+            persistState();
+            renderTable();
+            showToast(`Incrementos zerados para o item ${row.item}`);
+        }
+
+        function toggleConferido(id) {
+            const row = window.allocations.find(r => r.id === id);
+            if (row) {
+                row.conferido = !row.conferido;
+                persistState();
+                renderTable();
+            }
+        }
+
+        function deleteRow(id) {
+            if (!isEditMode) {
+                showToast('Ative o Modo Edição para excluir', 'warning');
+                return;
+            }
+            saveHistory();
+            window.allocations = window.allocations.filter(r => r.id !== id);
+            persistState();
+            renderTable();
+            showToast('Linha removida');
+        }
+
+        function openEditModal(id) {
+            if (!isEditMode) {
+                showToast('Ative o Modo Edição para editar', 'warning');
+                return;
+            }
+            const row = window.allocations.find(r => r.id === id);
+            if (!row) return;
+            document.getElementById('edit-row-id').value = row.id;
+            document.getElementById('input-maquina').value = row.maquina || '';
+            document.getElementById('input-item').value = row.item || '';
+            document.getElementById('input-item-final').value = row.itemFinal || '';
+            document.getElementById('input-op').value = row.op || '';
+            document.getElementById('input-descricao').value = row.descricao || '';
+            document.getElementById('input-quantidade').value = row.quantidade || 0;
+            document.getElementById('input-perda').value = row.perda || 0;
+            document.getElementById('allocation-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('allocation-modal').classList.add('hidden');
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-row-id').value;
+            const row = window.allocations.find(r => String(r.id) === String(id));
+            if (row) {
+                saveHistory();
+                row.maquina = document.getElementById('input-maquina').value.trim();
+                row.item = document.getElementById('input-item').value.trim();
+                row.itemFinal = document.getElementById('input-item-final').value.trim();
+                row.op = document.getElementById('input-op').value.trim();
+                row.descricao = document.getElementById('input-descricao').value.trim();
+                row.quantidade = parseFloat(document.getElementById('input-quantidade').value) || 0;
+                row.perda = parseFloat(document.getElementById('input-perda').value) || 0;
+                persistState();
+                renderTable();
+                showToast('Linha atualizada com sucesso!');
+            }
+            closeModal();
+        }
+
+        function openSettingsModal() {
+            document.getElementById('input-increment-value').value = window.incrementStep;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function saveSettings() {
+            const val = parseFloat(document.getElementById('input-increment-value').value);
+            if (!isNaN(val) && val > 0) {
+                window.incrementStep = val;
+                const label = document.getElementById('perda-header-label');
+                if (label) label.innerText = `+${window.incrementStep}`;
+                persistState();
+                renderTable();
+                showToast(`Valor do botão atualizado para +${window.incrementStep}`);
+            }
+            closeSettingsModal();
+        }
+
+        function openSafetyStockModal() {
+            const drawer = document.getElementById('sidebar-drawer');
+            if (drawer && !drawer.classList.contains('-translate-x-full')) {
+                toggleSidebarMenu();
+            }
+            resetSafetyForm();
+            renderSafetyStockTable();
+            document.getElementById('safety-stock-modal').classList.remove('hidden');
+        }
+
+        function closeSafetyStockModal() {
+            document.getElementById('safety-stock-modal').classList.add('hidden');
+            renderTable();
+        }
+
+        function resetSafetyForm() {
+            document.getElementById('safety-edit-id').value = '';
+            document.getElementById('safety-input-cliente').value = '';
+            document.getElementById('safety-input-item').value = '';
+            document.getElementById('safety-input-qtd').value = '';
+            document.getElementById('safety-cancel-edit-btn').classList.add('hidden');
+        }
+
+        function handleSafetyStockSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('safety-edit-id').value;
+            const cliente = document.getElementById('safety-input-cliente').value.trim();
+            const item = document.getElementById('safety-input-item').value.trim();
+            const quantidade = parseFloat(document.getElementById('safety-input-qtd').value) || 0;
+
+            if (editId) {
+                const idx = window.safetyStocks.findIndex(s => String(s.id) === String(editId));
+                if (idx !== -1) {
+                    window.safetyStocks[idx] = { ...window.safetyStocks[idx], cliente, item, quantidade };
+                    showToast('Estoque de segurança atualizado!');
+                }
+            } else {
+                window.safetyStocks.push({
+                    id: 'SS_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    cliente,
+                    item,
+                    quantidade
+                });
+                showToast('Estoque de segurança cadastrado!');
+            }
+
+            persistState();
+            resetSafetyForm();
+            renderSafetyStockTable();
+            renderTable();
+        }
+
+        function editSafetyStock(id) {
+            const item = window.safetyStocks.find(s => String(s.id) === String(id));
+            if (!item) return;
+            document.getElementById('safety-edit-id').value = item.id;
+            document.getElementById('safety-input-cliente').value = item.cliente;
+            document.getElementById('safety-input-item').value = item.item;
+            document.getElementById('safety-input-qtd').value = item.quantidade;
+            document.getElementById('safety-cancel-edit-btn').classList.remove('hidden');
+        }
+
+        function deleteSafetyStock(id) {
+            window.safetyStocks = window.safetyStocks.filter(s => String(s.id) !== String(id));
+            persistState();
+            renderSafetyStockTable();
+            renderTable();
+            showToast('Registro de estoque de segurança excluído');
+        }
+
+        function renderSafetyStockTable() {
+            const tbody = document.getElementById('safety-stock-tbody');
+            if (!tbody) return;
+            if (window.safetyStocks.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 font-bold">Nenhum estoque de segurança cadastrado.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = window.safetyStocks.map(s => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-3 px-4 border-r border-slate-100 font-bold">${s.cliente}</td>
+                    <td class="py-3 px-4 border-r border-slate-100 font-black text-blue-600 uppercase">${s.item}</td>
+                    <td class="py-3 px-4 border-r border-slate-100 text-right font-black text-slate-900">${formatNumber(s.quantidade)}</td>
+                    <td class="py-3 px-4 text-center">
+                        <div class="flex items-center justify-center gap-1.5">
+                            <button onclick="editSafetyStock('${s.id}')" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100" title="Editar">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            <button onclick="deleteSafetyStock('${s.id}')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100" title="Excluir">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openGuiaAlocacaoModal() {
+            const drawer = document.getElementById('sidebar-drawer');
+            if (drawer && !drawer.classList.contains('-translate-x-full')) {
+                toggleSidebarMenu();
+            }
+            const notesEl = document.getElementById('guia-extra-notes');
+            if (notesEl) notesEl.value = window.guiaExtraNotes || '';
+            document.getElementById('guia-alocacao-modal').classList.remove('hidden');
+        }
+
+        function closeGuiaAlocacaoModal() {
+            document.getElementById('guia-alocacao-modal').classList.add('hidden');
+        }
+
+        function saveGuiaExtraNotes() {
+            const notesEl = document.getElementById('guia-extra-notes');
+            if (notesEl) {
+                window.guiaExtraNotes = notesEl.value;
+                persistState();
+            }
+        }
+
+        function normalizeHeader(str) {
+            return String(str || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, '');
+        }
+
+        function handleExcelImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+                    if (rows.length === 0) {
+                        showToast('Planilha vazia!', 'warning');
+                        return;
+                    }
+
+                    saveHistory();
+                    const imported = rows.map((rawRow, idx) => {
+                        const mapped = {};
+                        Object.keys(rawRow).forEach(k => {
+                            mapped[normalizeHeader(k)] = rawRow[k];
+                        });
+
+                        const maquinaRaw = mapped['maquina'] || mapped['maq'] || '';
+                        const numMatch = String(maquinaRaw).match(/\d+/);
+                        let maquinaFmt = String(maquinaRaw).trim();
+                        if (numMatch && ['1007', '1008', '1012', '1031'].includes(numMatch[0])) {
+                            maquinaFmt = `EXT${numMatch[0]}`;
+                        }
+
+                        return {
+                            id: 'ROW_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+                            seq: mapped['seq'] || '',
+                            maquina: maquinaFmt,
+                            item: String(mapped['item'] || '').trim(),
+                            itemFinal: String(mapped['itemfinal'] || '').trim(),
+                            descricao: String(mapped['descricao'] || '').trim(),
+                            quantidade: parseDecimal(mapped['quantidade'] || mapped['quantidadekg'] || 0),
+                            op: String(mapped['op'] || '').trim(),
+                            perda: parseDecimal(mapped['perda'] || 0),
+                            perdaCount: 0,
+                            conferido: false,
+                            estoqueDetalhes: []
+                        };
+                    });
+
+                    window.allocations = [...window.allocations, ...imported];
+                    persistState();
+                    renderTable();
+                    showToast(`${imported.length} linha(s) importada(s) do Excel!`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Erro ao ler arquivo Excel', 'error');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function formatExcelDate(val) {
+            if (!val && val !== 0) return '-';
+            if (typeof val === 'number' && val > 20000) {
+                const date = new Date(Math.round((val - 25569) * 86400 * 1000));
+                return date.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+            }
+            return String(val).trim() || '-';
+        }
+
+        function formatExcelTime(val) {
+            if (!val && val !== 0) return '-';
+            if (typeof val === 'number' && val < 1 && val > 0) {
+                const totalSeconds = Math.round(val * 86400);
+                const hrs = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
+                const mins = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
+                const secs = String(totalSeconds % 60).padStart(2, '0');
+                return `${hrs}:${mins}:${secs}`;
+            }
+            return String(val).trim() || '-';
+        }
+
+        function handleEstoqueImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+                    if (rows.length === 0) {
+                        showToast('Planilha de estoque vazia!', 'warning');
+                        return;
+                    }
+
+                    saveHistory();
+                    const stockByProduct = {};
+
+                    rows.forEach(rawRow => {
+                        const mapped = {};
+                        Object.keys(rawRow).forEach(k => {
+                            mapped[normalizeHeader(k)] = rawRow[k];
+                        });
+
+                        const produto = String(mapped['produto'] || mapped['item'] || '').trim();
+                        if (!produto) return;
+                        const prodKey = produto.toLowerCase();
+
+                        const record = {
+                            tipoDeposito: String(mapped['tipodedeposito'] || mapped['tipodeposito'] || '-').trim(),
+                            produto: produto,
+                            unidadeComercial: String(mapped['unidadecomercial'] || '-').trim(),
+                            posicaoDeposito: String(mapped['posicaonodeposito'] || mapped['posicaodeposito'] || '-').trim(),
+                            quantidade: parseDecimal(mapped['quantidade'] || 0),
+                            lote: String(mapped['lote'] || '-').trim(),
+                            denominacaoEstoque: String(mapped['denominacaodotipodeestoque'] || mapped['denominacaotipoestoque'] || '-').trim(),
+                            descricaoBreve: String(mapped['descricaobrevedoproduto'] || mapped['descricaoproduto'] || '-').trim(),
+                            dataEm: formatExcelDate(mapped['dataem']),
+                            tipoIdVerificacao: String(mapped['tipoidverificacao'] || '-').trim(),
+                            contrQualid: String(mapped['contrqualid'] || '-').trim(),
+                            hrEntrMercadorias: formatExcelTime(mapped['hrentrmercadorias']),
+                            dataVencimento: formatExcelDate(mapped['datadovencimento'] || mapped['datavencimento']),
+                            umb: String(mapped['umb'] || '-').trim()
+                        };
+
+                        if (!stockByProduct[prodKey]) stockByProduct[prodKey] = [];
+                        stockByProduct[prodKey].push(record);
+                    });
+
+                    let linkedCount = 0;
+                    window.allocations.forEach(row => {
+                        const itemKey = String(row.item || '').trim().toLowerCase();
+                        if (stockByProduct[itemKey]) {
+                            row.estoqueDetalhes = stockByProduct[itemKey];
+                            const totalQtd = stockByProduct[itemKey].reduce((acc, r) => acc + r.quantidade, 0);
+                            if (totalQtd > 0 && (!row.quantidade || row.quantidade === 0)) {
+                                row.quantidade = totalQtd;
+                            }
+                            if (!row.descricao && stockByProduct[itemKey][0].descricaoBreve !== '-') {
+                                row.descricao = stockByProduct[itemKey][0].descricaoBreve;
+                            }
+                            linkedCount++;
+                        }
+                    });
+
+                    persistState();
+                    renderTable();
+                    showToast(`Estoque importado e vinculado a ${linkedCount} linha(s)!`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Erro ao importar planilha de estoque', 'error');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function openFullscreenDetail(id) {
+            const row = window.allocations.find(r => String(r.id) === String(id));
+            if (!row) return;
+            currentDetailRowId = id;
+
+            const subtitle = document.getElementById('detail-modal-subtitle');
+            if (subtitle) {
+                subtitle.innerText = `ITEM: ${row.item || '--'} | OP: ${row.op || '--'} | MÁQUINA: ${row.maquina || '--'}`;
+            }
+
+            clearDetailFilters(false);
+            updateDetailCards(row);
+            renderDetailTable();
+            document.getElementById('fullscreen-detail-modal').classList.remove('hidden');
+        }
+
+        function closeFullscreenDetail() {
+            document.getElementById('fullscreen-detail-modal').classList.add('hidden');
+            currentDetailRowId = null;
+        }
+
+        function clearDetailFilters(shouldRender = true) {
+            ['filter-det-tipo', 'filter-det-prod', 'filter-det-pos', 'filter-det-lote', 'filter-det-den', 'filter-det-desc'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            if (shouldRender) renderDetailTable();
+        }
+
+        function updateDetailCards(row) {
+            const details = Array.isArray(row.estoqueDetalhes) ? row.estoqueDetalhes : [];
+            let estLivre = 0;
+            let estSemi = 0;
+            let estQa = 0;
+            let estBloq = 0;
+            let peMaquina = 0;
+
+            details.forEach(d => {
+                const den = String(d.denominacaoEstoque || '').toLowerCase();
+                const dep = String(d.tipoDeposito || '').toUpperCase();
+                const q = parseFloat(d.quantidade) || 0;
+
+                if (den.includes('livre 005')) estLivre += q;
+                if (den.includes('livre f02')) estSemi += q;
+                if (den.includes('qa 005')) estQa += q;
+                if (den.includes('bloqueado 005')) estBloq += q;
+                if (dep === 'AAP1') peMaquina += q;
+            });
+
+            document.getElementById('card-est-livre').innerText = formatNumber(estLivre);
+            document.getElementById('card-est-semi').innerText = formatNumber(estSemi);
+            document.getElementById('card-est-qa').innerText = formatNumber(estQa);
+            document.getElementById('card-est-bloq').innerText = formatNumber(estBloq);
+            document.getElementById('card-est-maquina').innerText = formatNumber(peMaquina);
+        }
+
+        function renderDetailTable() {
+            const row = window.allocations.find(r => String(r.id) === String(currentDetailRowId));
+            const tbody = document.getElementById('detail-table-body');
+            const tfoot = document.getElementById('detail-table-footer');
+            const countLabel = document.getElementById('detail-modal-count');
+            if (!row || !tbody) return;
+
+            let details = Array.isArray(row.estoqueDetalhes) && row.estoqueDetalhes.length > 0
+                ? row.estoqueDetalhes
+                : [{
+                    tipoDeposito: '-',
+                    produto: row.item || '-',
+                    unidadeComercial: '-',
+                    posicaoDeposito: '-',
+                    quantidade: row.quantidade || 0,
+                    lote: '-',
+                    denominacaoEstoque: '-',
+                    descricaoBreve: row.descricao || '-',
+                    dataEm: '-',
+                    tipoIdVerificacao: '-',
+                    contrQualid: '-',
+                    hrEntrMercadorias: '-',
+                    dataVencimento: '-',
+                    umb: 'KG'
+                }];
+
+            const fTipo = (document.getElementById('filter-det-tipo')?.value || '').toLowerCase();
+            const fProd = (document.getElementById('filter-det-prod')?.value || '').toLowerCase();
+            const fPos = (document.getElementById('filter-det-pos')?.value || '').toLowerCase();
+            const fLote = (document.getElementById('filter-det-lote')?.value || '').toLowerCase();
+            const fDen = (document.getElementById('filter-det-den')?.value || '').toLowerCase();
+            const fDesc = (document.getElementById('filter-det-desc')?.value || '').toLowerCase();
+
+            const filtered = details.filter(d => {
+                return String(d.tipoDeposito || '').toLowerCase().includes(fTipo) &&
+                       String(d.produto || '').toLowerCase().includes(fProd) &&
+                       String(d.posicaoDeposito || '').toLowerCase().includes(fPos) &&
+                       String(d.lote || '').toLowerCase().includes(fLote) &&
+                       String(d.denominacaoEstoque || '').toLowerCase().includes(fDen) &&
+                       String(d.descricaoBreve || '').toLowerCase().includes(fDesc);
+            });
+
+            let totalSum = 0;
+            tbody.innerHTML = filtered.map(d => {
+                totalSum += parseFloat(d.quantidade) || 0;
+                return `
+                    <tr class="hover:bg-blue-50/40 transition-colors">
+                        <td class="py-3 px-3 border-r border-slate-100 font-bold">${d.tipoDeposito}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 font-black text-blue-600">${d.produto}</td>
+                        <td class="py-3 px-3 border-r border-slate-100">${d.unidadeComercial}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 font-bold">${d.posicaoDeposito}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 text-right font-black text-emerald-700">${formatNumber(d.quantidade)}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 font-bold">${d.lote}</td>
+                        <td class="py-3 px-3 border-r border-slate-100">${d.denominacaoEstoque}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 max-w-xs truncate" title="${d.descricaoBreve}">${d.descricaoBreve}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 text-center">${d.dataEm}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 text-center">${d.tipoIdVerificacao}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 text-center">${d.contrQualid}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 text-center">${d.hrEntrMercadorias}</td>
+                        <td class="py-3 px-3 border-r border-slate-100 text-center">${d.dataVencimento}</td>
+                        <td class="py-3 px-3 text-center font-bold">${d.umb}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            if (tfoot) {
+                tfoot.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="py-3.5 px-4 text-right uppercase tracking-wider text-slate-500">Auto-Soma Quantidade:</td>
+                        <td class="py-3.5 px-3 text-right text-sm font-black text-emerald-700 bg-emerald-50/70 border-x border-slate-200">${formatNumber(totalSum)}</td>
+                        <td colspan="9"></td>
+                    </tr>
+                `;
+            }
+
+            if (countLabel) {
+                countLabel.innerText = `${filtered.length} DE ${details.length} REGISTRO(S) ENCONTRADO(S) EM ESTOQUE`;
+            }
+        }
+
+        function updateMetrics() {
+            const total = window.allocations.length;
+            const checked = window.allocations.filter(r => r.conferido).length;
+            const pending = total - checked;
+            const rate = total > 0 ? Math.round((checked / total) * 100) : 0;
+
+            const totalEl = document.getElementById('total-allocations');
+            const rateEl = document.getElementById('efficiency-rate');
+            const barEl = document.getElementById('progress-bar');
+            const checkedEl = document.getElementById('checked-count');
+            const pendingEl = document.getElementById('pending-count');
+
+            if (totalEl) totalEl.innerText = total;
+            if (rateEl) rateEl.innerText = `${rate}%`;
+            if (barEl) barEl.style.width = `${rate}%`;
+            if (checkedEl) checkedEl.innerText = `${checked} Conferidos`;
+            if (pendingEl) pendingEl.innerText = `${pending} Pendentes`;
+        }
+
+        function getAllTrsForItem(row) {
+            const itemNorm = String(row.item || '').trim().toUpperCase();
+            const trSet = new Set();
+
+            const collectTr = (val) => {
+                if (!val) return;
+                const str = String(val).trim();
+                if (!str || str === '-') return;
+                str.split(/[,;/\s]+/).forEach(part => {
+                    const clean = part.trim().toUpperCase();
+                    if (clean && clean !== '-') trSet.add(clean);
+                });
+            };
+
+            collectTr(row.itemFinal);
+
+            if (itemNorm) {
+                window.allocations.forEach(other => {
+                    if (String(other.item || '').trim().toUpperCase() === itemNorm) {
+                        collectTr(other.itemFinal);
+                    }
+                    if (String(other.itemFinal || '').trim().toUpperCase() === itemNorm && String(other.item || '').trim().toUpperCase().startsWith('TR')) {
+                        collectTr(other.item);
+                    }
+                });
+            }
+
+            return trSet.size > 0 ? Array.from(trSet).join(' / ') : '-';
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('table-body');
+            const emptyState = document.getElementById('empty-state');
+            const searchInput = document.getElementById('search-input');
+            if (!tbody) return;
+
+            const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+            const filtered = window.allocations.filter(row => {
+                const itemUpper = String(row.item || '').trim().toUpperCase();
+                if (currentTabFilter === 'TE' && !itemUpper.startsWith('TE')) return false;
+                if (currentTabFilter === 'TF' && !itemUpper.startsWith('TF')) return false;
+                if (currentTabFilter === 'TR' && !itemUpper.startsWith('TR')) return false;
+
+                const allTrsText = getAllTrsForItem(row).toLowerCase();
+
+                if (!query) return true;
+                return (
+                    String(row.seq || '').toLowerCase().includes(query) ||
+                    String(row.maquina || '').toLowerCase().includes(query) ||
+                    String(row.item || '').toLowerCase().includes(query) ||
+                    allTrsText.includes(query) ||
+                    String(row.descricao || '').toLowerCase().includes(query) ||
+                    String(row.op || '').toLowerCase().includes(query)
+                );
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                if (emptyState) emptyState.classList.remove('hidden');
+            } else {
+                if (emptyState) emptyState.classList.add('hidden');
+                tbody.innerHTML = filtered.map(row => {
+                    const safetyQty = getSafetyStockByItem(row.item);
+                    const hasSafetyStock = safetyQty > 0;
+                    const hasStockDetails = Array.isArray(row.estoqueDetalhes) && row.estoqueDetalhes.length > 0;
+                    const allTrs = getAllTrsForItem(row);
+                    const countClicks = parseInt(row.perdaCount, 10) || (row.perda > 0 && window.incrementStep > 0 ? Math.round(row.perda / window.incrementStep) : 0);
+
+                    return `
+                        <tr ondblclick="openFullscreenDetail('${row.id}')" title="Clique 2x para abrir Detalhes de Estoque" class="hover:bg-blue-50/50 transition-colors cursor-pointer ${row.conferido ? 'bg-emerald-50/30' : ''}">
+                            <td class="py-3.5 px-4 border-r border-slate-100 text-center font-black text-slate-900">${row.seq !== '' ? row.seq : '-'}</td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 font-black text-slate-800">${row.maquina || '-'}</td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 font-black text-blue-600">
+                                <div class="flex items-center gap-2">
+                                    <span>${row.item || '-'}</span>
+                                    ${hasStockDetails ? '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Estoque vinculado"></span>' : ''}
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 font-semibold text-slate-600 max-w-[230px] whitespace-normal leading-relaxed">${allTrs}</td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 text-slate-600 max-w-xs truncate" title="${row.descricao || ''}">${row.descricao || '-'}</td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 text-right font-black text-slate-900">${formatNumber(row.quantidade)}</td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 text-center font-black text-amber-700 bg-amber-50/40">${row.op || '-'}</td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 text-center bg-amber-50/40">
+                                <div class="flex items-center justify-center gap-2">
+                                    <button onclick="event.stopPropagation(); addPerdaIncrement('${row.id}')" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 font-black text-[11px] shadow-2xs transition-all active:scale-95 shrink-0">
+                                        +${window.incrementStep}
+                                    </button>
+                                    ${countClicks > 0 ? `
+                                        <div class="flex flex-col items-center leading-none">
+                                            <span class="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-black text-[11px]">${countClicks}x</span>
+                                            <button onclick="event.stopPropagation(); resetPerdaIncrement('${row.id}')" class="mt-1 text-[9px] font-black uppercase text-slate-400 hover:text-rose-600 flex items-center gap-0.5 transition-colors" title="Zerar incrementos">
+                                                <i class="fa-solid fa-rotate-right text-[8px]"></i> RESET
+                                            </button>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 text-center bg-amber-50/40">
+                                <button onclick="event.stopPropagation(); toggleConferido('${row.id}')" class="px-3 py-1.5 rounded-xl font-black text-[10px] uppercase transition-all ${row.conferido ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
+                                    ${row.conferido ? 'Conferido' : 'Pendente'}
+                                </button>
+                            </td>
+                            <td class="py-3.5 px-4 border-r border-slate-100 text-center">
+                                <div class="flex items-center justify-center gap-1.5">
+                                    <button onclick="event.stopPropagation(); openEditModal('${row.id}')" class="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors" title="Editar Linha">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
+                                    <button onclick="event.stopPropagation(); deleteRow('${row.id}')" class="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors" title="Excluir Linha">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-4 text-center font-black transition-colors ${hasSafetyStock ? 'bg-emerald-500 text-white' : 'bg-white text-slate-700'}">
+                                ${formatNumber(safetyQty)}
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            updateMetrics();
+        }
+        window.renderTable = renderTable;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            renderTable();
+        });
+    </script>
+</body>
+</html>                   
